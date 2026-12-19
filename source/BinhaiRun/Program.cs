@@ -139,6 +139,12 @@ internal static class Program
 		Application.SetCompatibleTextRenderingDefault(defaultValue: false);
 		using (RunWindow mainForm = new RunWindow(portalOptions))
 		{
+			// Device Portal helpers exit above. Only a normal interactive launch checks for releases.
+			if (args.Length == 0)
+			{
+				mainForm.Shown += (sender, e) => ReleaseChecker.OnShown(mainForm,
+					"BUPT-Campus-Running-Simulator", "BUPT-Campus-Running-Simulator", "BUPTRunSimulator");
+			}
 			Application.Run(mainForm);
 		}
 		return 0;

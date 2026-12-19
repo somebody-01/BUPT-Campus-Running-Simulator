@@ -13,7 +13,7 @@ internal sealed class HelpDialog : Form
 
 	private const string PortalGuide = "https://learn.microsoft.com/zh-cn/windows/advanced-settings/device-portal-desktop";
 
-	private const string ReleasesUrl = "https://github.com/somebody-01/BUPT-Campus-Network-Simulator/releases";
+	private const string ReleasesUrl = "https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases";
 
 	private readonly TabControl topics;
 

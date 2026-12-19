@@ -4,7 +4,7 @@
 
 BUPT uses a WeChat mini program called **BUPT智慧体育** for campus runs. I tried several route simulators on Windows and found them awkward to use with the mini program, so I built my own for the track at Binhai Stadium.
 
-[Download v1.0.0 for Windows x64](https://github.com/somebody-01/BUPT-Campus-Network-Simulator/releases/download/v1.0.0/BUPT-Campus-Running-Simulator-v1.0.0-Setup-x64.exe)
+[Download v1.0.1 for Windows x64](https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases/download/v1.0.1/BUPT-Campus-Running-Simulator-v1.0.1-Setup-x64.exe)
 
 ## First run
 
@@ -31,4 +31,10 @@ Click **开始模拟** to watch the route in the main window. If Device Portal i
 
 **Click 停止模拟 when you’re done.** The **停止采样** button stops sampling only. Location output continues. Confirm that Windows has returned to its normal location before exiting. If the app can’t confirm this, click **重试恢复** or turn off **Override** on the **Location** page in Device Portal.
 
+## Updates
+
 You can check for updates under **使用说明 → 检查更新**.
+
+Starting with v1.0.1, the app checks GitHub for stable releases in the background at startup, at most once per user per day. A prompt appears only for a newer version with a matching download. Confirming opens the download in your browser. Nothing is installed automatically. You can dismiss the prompt or work offline.
+
+Upgrade from v1.0.0 manually. On Windows, download the new installer, close the app and uninstall the previous NSIS version before running the new installer.

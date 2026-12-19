@@ -4,7 +4,7 @@
 
 北邮校园跑用的是「BUPT智慧体育」微信小程序。我在电脑上试过几款常见的路线模拟器，和小程序配合起来都不太顺手，索性自己写了一个，路线用的是滨海体育场的跑道。
 
-[下载 v1.0.0 · Windows x64 安装包](https://github.com/somebody-01/BUPT-Campus-Network-Simulator/releases/download/v1.0.0/BUPT-Campus-Running-Simulator-v1.0.0-Setup-x64.exe)
+[下载 v1.0.1 · Windows x64 安装包](https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases/download/v1.0.1/BUPT-Campus-Running-Simulator-v1.0.1-Setup-x64.exe)
 
 ## 第一次用
 
@@ -31,4 +31,10 @@
 
 **结束时请点「停止模拟」。** 「停止采样」只会停下采样，位置仍会继续输出。退出前确认系统定位已恢复。若程序提示未能确认，点「重试恢复」，或在设备门户的 **Location** 页面手动关闭 **Override**。
 
+## 更新
+
 后续版本可在 **使用说明 → 检查更新** 中查看。
+
+从 v1.0.1 起，程序启动时会在后台检查 GitHub 正式版，每位用户每天最多一次。只有发现适用于当前平台的更高版本时才提示。确认后由浏览器打开安装包下载链接，不会自动安装。取消或离线都不影响使用。
+
+v1.0.0 需手动升级。Windows 用户请先下载新版，退出并卸载同一安装向导安装的旧版，再运行新版安装程序。

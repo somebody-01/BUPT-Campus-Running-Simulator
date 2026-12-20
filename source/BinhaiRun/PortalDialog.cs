@@ -48,9 +48,9 @@ internal sealed class PortalDialog : Form
 	{
 		SuspendLayout();
 		options = current;
-		Text = "设备门户设置 · 跑步位置模拟器";
+		Text = "高级设置 · 北邮校园跑模拟器";
 		Font = new Font("Microsoft YaHei UI", 9.5f);
-		base.ClientSize = new Size(705, 660);
+		base.ClientSize = new Size(745, 733);
 		MinimumSize = new Size(475, 390);
 		base.StartPosition = FormStartPosition.CenterParent;
 		base.MaximizeBox = false;
@@ -138,10 +138,10 @@ internal sealed class PortalDialog : Form
 		user = Field(tableLayoutPanel, "门户用户名", current.User, 1);
 		password = Field(tableLayoutPanel, "门户密码", current.Password, 2);
 		password.UseSystemPasswordChar = true;
-		FlowLayoutPanel flowLayoutPanel2 = Flow(MakeButton("初次配置教程", OpenSetupHelp), MakeButton("Windows 开发者设置", delegate
+		FlowLayoutPanel flowLayoutPanel2 = Flow(MakeButton("查看配置说明", OpenSetupHelp), MakeButton("Windows 开发者设置", delegate
 		{
 			Open("Windows 开发者设置", "ms-settings:developers");
-		}), MakeButton("从镜像拉取并配置…", OpenImageSetup));
+		}));
 		FlowLayoutPanel flowLayoutPanel3 = Flow(MakeButton("打开门户首页", delegate
 		{
 			Open("门户首页", PortalSession.LocalAddress(address.Text.Trim()).AbsoluteUri);
@@ -171,7 +171,7 @@ internal sealed class PortalDialog : Form
 		FlowLayoutPanel flowLayoutPanel5 = Flow(MakeButton("测试连接", async delegate
 		{
 			await CheckPortal(Check.Connection);
-		}), MakeButton("微软设置说明", delegate
+		}), MakeButton("忘记已存密码", ForgetPassword), MakeButton("微软设置说明", delegate
 		{
 			Open("微软设置说明", "https://learn.microsoft.com/windows/advanced-settings/device-portal-desktop");
 		}));
@@ -188,7 +188,7 @@ internal sealed class PortalDialog : Form
 			flowLayoutPanel4,
 			certificateInfo,
 			flowLayoutPanel5,
-			Line("点击「应用设置」保存地址、用户名和证书模式。密码仅在本次运行中使用。", 37)
+			Line("修改地址、账号、密码或证书并应用后，原密码会清除。要重新记住，请用“一键配置”。", 37)
 		};
 		for (int num = array.Length - 1; num >= 0; num--)
 		{
@@ -196,8 +196,11 @@ internal sealed class PortalDialog : Form
 		}
 		SetCertificate(current.CertificatePath);
 		ShowResult(text2 + (string.IsNullOrWhiteSpace(text) ? "" : (Environment.NewLine + text)));
+		user.TextChanged += delegate { if (options.RememberPassword) password.Clear(); };
+		certificate.TextChanged += delegate { if (options.RememberPassword) password.Clear(); };
 		address.TextChanged += delegate
 		{
+			if (options.RememberPassword) password.Clear();
 			if (certificate.Text.Length == 0)
 			{
 				SetCertificate("");
@@ -321,23 +324,17 @@ internal sealed class PortalDialog : Form
 		helpDialog.ShowDialog(this);
 	}
 
-	private void OpenImageSetup()
+	private bool SameAccount()
 	{
-		using PortalSetupDialog portalSetupDialog = new PortalSetupDialog();
-		portalSetupDialog.ShowDialog(this);
-		PortalSetupReport lastReport = portalSetupDialog.LastReport;
-		if (lastReport != null && lastReport.Status == "Ready" && Uri.TryCreate(lastReport.PortalAddress, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && uri.IsLoopback)
-		{
-			address.Text = uri.GetLeftPart(UriPartial.Authority);
-		}
-		if (!string.IsNullOrEmpty(portalSetupDialog.ReturnText))
-		{
-			ShowResult(portalSetupDialog.ReturnText);
-		}
-		else if (lastReport != null)
-		{
-			ShowResult(lastReport.Describe());
-		}
+		return options.Address == address.Text.Trim() && options.User == user.Text
+			&& options.CertificatePath == certificate.Text && options.Password == password.Text;
+	}
+
+	private void ForgetPassword()
+	{
+		options.ForgetPassword();
+		password.Clear();
+		ShowResult("已清除当前 Windows 账户保存的门户密码，下次连接需要重新输入。");
 	}
 
 	private void Detect()
@@ -447,7 +444,7 @@ internal sealed class PortalDialog : Form
 			Uri uri = PortalSession.LocalAddress(address.Text.Trim());
 			target = uri.GetLeftPart(UriPartial.Authority);
 			ShowResult(title + "中…\u3000" + target);
-			session = new PortalSession(target, (check == Check.Connection) ? user.Text : "", (check == Check.Connection) ? password.Text : "", certificate.Text)
+			session = new PortalSession(target, (check == Check.Connection) ? user.Text : "", (check == Check.Connection) ? password.Text : "", certificate.Text, check == Check.Connection && SameAccount() ? options.PeerSha256 : "")
 			{
 				CollectCertificateReport = true
 			};
@@ -564,7 +561,9 @@ internal sealed class PortalDialog : Form
 			{
 			}
 		}
-		options.Apply(usePortal.Checked, origin, user.Text, password.Text, certificate.Text);
+		bool keep = SameAccount();
+		options.Apply(usePortal.Checked, origin, user.Text, password.Text, certificate.Text,
+			keep && options.RememberPassword, keep ? options.PeerSha256 : "");
 		base.DialogResult = DialogResult.OK;
 	}
 }

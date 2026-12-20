@@ -69,6 +69,9 @@ internal sealed class RunWindow : Form
 	private readonly Button sample;
 
 	private readonly Button setup;
+	private readonly Button advanced;
+	private const string SampleAction = "点击「开始乐跑」后点这里";
+	private const string EndAction = "结束模拟并恢复定位";
 
 	private readonly HomeSampler sampler = new HomeSampler();
 
@@ -168,13 +171,13 @@ internal sealed class RunWindow : Form
 		return panel2;
 	}
 
-	internal RunWindow(PortalOptions startup)
+	internal RunWindow(PortalOptions startup, bool resume = false)
 	{
 		options = startup ?? new PortalOptions();
 		SuspendLayout();
-		Text = "滨海体育场 · 跑步位置模拟器";
-		base.ClientSize = new Size(916, 593);
-		MinimumSize = new Size(842, 615);
+		Text = "北邮校园跑模拟器  v" + typeof(RunWindow).Assembly.GetName().Version.ToString(3);
+		base.ClientSize = new Size(996, 650);
+		MinimumSize = new Size(856, 608);
 		base.StartPosition = FormStartPosition.CenterScreen;
 		BackColor = Color.White;
 		Font = Face(9.5f, bold: false);
@@ -246,7 +249,7 @@ internal sealed class RunWindow : Form
 		TableLayoutPanel tableLayoutPanel3 = new TableLayoutPanel
 		{
 			Dock = DockStyle.Top,
-			Height = 121,
+			Height = 139,
 			RowCount = 2,
 			ColumnCount = 3,
 			Margin = Padding.Empty
@@ -270,16 +273,22 @@ internal sealed class RunWindow : Form
 			Padding = new Padding(0, 5, 0, 0)
 		};
 		start = Action("开始模拟", primary: true);
-		sample = Action("开始采样", primary: false);
+		sample = Action(SampleAction, primary: false);
 		sample.Enabled = false;
 		sample.Click += delegate
 		{
 			ToggleSampling();
 		};
-		stop = Action("停止模拟", primary: false);
+		stop = Action(EndAction, primary: false);
 		stop.Enabled = false;
 		start.Click += async delegate
 		{
+			if (options.Enabled && (options.SavedSecretUnreadable ||
+				(!string.IsNullOrEmpty(options.User) && string.IsNullOrEmpty(options.Password))))
+			{
+				OpenQuickSetup(false);
+				return;
+			}
 			pendingStart = StartRun();
 			await pendingStart;
 		};
@@ -287,49 +296,36 @@ internal sealed class RunWindow : Form
 		{
 			await StopRun();
 		};
-		start.Width = (sample.Width = (stop.Width = 102));
-		flowLayoutPanel.Controls.AddRange(new Control[3] { start, sample, stop });
-		FlowLayoutPanel flowLayoutPanel2 = new FlowLayoutPanel
+		start.Width = 148;
+		stop.Width = 185;
+		flowLayoutPanel.Controls.AddRange(new Control[] { start, stop });
+		sample.Dock = DockStyle.Top;
+		sample.Height = 42;
+		var flowLayoutPanel2 = new FlowLayoutPanel
 		{
-			Dock = DockStyle.Top,
-			Height = 46,
-			WrapContents = false,
-			Padding = new Padding(0, 6, 0, 0)
+			Dock = DockStyle.Top, Height = 48, WrapContents = false, Padding = new Padding(0, 5, 0, 0)
 		};
-		setup = Action("设备门户设置", primary: false);
-		setup.Width = 126;
-		setup.Click += delegate
+		setup = Action("一键配置", primary: !options.Enabled);
+		setup.Width = 148;
+		advanced = Action("高级设置", primary: false);
+		advanced.Width = 120;
+		setup.Click += delegate { OpenQuickSetup(false); };
+		setup.EnabledChanged += delegate { advanced.Enabled = setup.Enabled; };
+		advanced.Click += delegate
 		{
-			using (PortalDialog portalDialog = new PortalDialog(options))
-			{
-				if (portalDialog.ShowDialog(this) != DialogResult.OK)
-				{
-					return;
-				}
-			}
-			phase = Phase.Ready;
-			UpdateView();
-			previousRun.Visible = previousRun.Text.Length != 0;
-			verification.Visible = true;
-			verification.ForeColor = Muted;
-			verification.Text = "设置已应用。" + SettingsSummary();
-			if (!options.Enabled && !string.IsNullOrWhiteSpace(options.Address))
-			{
-				Label label3 = verification;
-				label3.Text = label3.Text + " 已保存地址 " + options.Address + "。";
-			}
+			using var dialog = new PortalDialog(options);
+			bool saved = dialog.ShowDialog(this) == DialogResult.OK;
+			ShowConfiguration(saved ? "已应用高级设置。" + SettingsSummary() : "");
 		};
-		flowLayoutPanel2.Controls.Add(setup);
+		flowLayoutPanel2.Controls.AddRange(new Control[] { setup, advanced });
 		coords = Line("", 9f, bold: false, Muted, 28);
 		systemStatus = Line("", 10f, bold: true, Ink, 25);
 		output = Line("", 9f, bold: false, Muted, 23);
 		verification = Line(SettingsSummary(), 9.5f, bold: false, Muted, 42);
-		if (options.Enabled && !string.IsNullOrEmpty(options.User) && string.IsNullOrEmpty(options.Password))
-		{
-			verification.Text += " 请在设备门户设置中填写本次密码。";
-		}
-		sampleResult = Line("先开始模拟。定位到操场后，在小程序开始跑步，再点这里的“开始采样”。", 9.5f, bold: false, Muted, 36);
+		sampleResult = Line("先开始模拟。等小程序的跑步计时开始，再点上面的按钮。", 9.5f, bold: false, Muted, 36);
 		verification.AutoSize = (sampleResult.AutoSize = true);
+		verification.Padding = new Padding(0, 4, 0, 5);
+		sampleResult.Padding = new Padding(0, 7, 0, 12);
 		details.ClientSizeChanged += delegate
 		{
 			Size size = new Size(Math.Max(1, details.ClientSize.Width - details.Padding.Horizontal), 0);
@@ -341,24 +337,20 @@ internal sealed class RunWindow : Form
 		previousRun = Line("", 9f, bold: false, Muted, 48);
 		previousRun.Visible = false;
 		previousRun.AutoEllipsis = true;
-		Control[] array = new Control[12]
+		Control[] array =
 		{
+			flowLayoutPanel2,
+			verification,
 			Line("连续跑步 · 每圈 400 米", 10.5f, bold: false, Muted, 32),
 			tableLayoutPanel3,
 			coords,
 			flowLayoutPanel,
+			sample,
 			sampleResult,
-			new Panel
-			{
-				Height = 1,
-				Dock = DockStyle.Top,
-				BackColor = Color.FromArgb(215, 225, 218)
-			},
-			Line("定位输出", 13f, bold: true, Ink, 34),
+			new Panel { Height = 1, Dock = DockStyle.Top, BackColor = Color.FromArgb(215, 225, 218) },
+			Line("定位状态", 13f, bold: true, Ink, 42),
 			systemStatus,
 			output,
-			flowLayoutPanel2,
-			verification,
 			previousRun
 		};
 		for (int num3 = array.Length - 1; num3 >= 0; num3--)
@@ -371,7 +363,7 @@ internal sealed class RunWindow : Form
 			await TickAt(clock.Elapsed.TotalSeconds);
 		};
 		NewCourse();
-		UpdateView();
+		ShowConfiguration("");
 		base.FormClosing += ClosingWindow;
 		base.FormClosed += delegate
 		{
@@ -381,7 +373,14 @@ internal sealed class RunWindow : Form
 			sampler.Dispose();
 			timer.Dispose();
 		};
-		if (startup != null)
+		if (resume)
+		{
+			base.Shown += delegate
+			{
+				BeginInvoke(new Action(() => { if (!IsDisposed && setup.Enabled) OpenQuickSetup(true); }));
+			};
+		}
+		else if (startup != null)
 		{
 			base.Shown += async delegate
 			{
@@ -408,7 +407,7 @@ internal sealed class RunWindow : Form
 				}
 				else
 				{
-					MessageBox.Show(helpDialog, "请先停止模拟，再打开设备门户设置。", "设备门户设置", MessageBoxButtons.OK, MessageBoxIcon.Asterisk);
+					MessageBox.Show(helpDialog, "请先结束本轮模拟，再进行配置。", "一键配置", MessageBoxButtons.OK, MessageBoxIcon.Asterisk);
 				}
 			};
 			helpDialog.FormClosed += delegate
@@ -445,14 +444,43 @@ internal sealed class RunWindow : Form
 		map.Invalidate();
 	}
 
+	private void OpenQuickSetup(bool resumed)
+	{
+		if (!setup.Enabled || closing || portal != null || startingFeed != null || feed != null) return;
+		using var wizard = new PortalSetupDialog(options, resumed);
+		bool saved = wizard.ShowDialog(this) == DialogResult.OK;
+		ShowConfiguration(saved ? wizard.Summary : "");
+	}
+
+	private void ShowConfiguration(string message)
+	{
+		phase = Phase.Ready;
+		UpdateView();
+		previousRun.Visible = previousRun.Text.Length != 0;
+		bool needsLogin = options.Enabled && (options.SavedSecretUnreadable ||
+			(!string.IsNullOrEmpty(options.User) && string.IsNullOrEmpty(options.Password)));
+		start.Text = needsLogin ? "先登录门户" : (options.Enabled ? "开始模拟" : "只看路线");
+		stop.Text = options.Enabled ? EndAction : "停止预览";
+		bool needsSetup = !options.Enabled || needsLogin;
+		setup.BackColor = needsSetup ? Teal : Color.White;
+		setup.ForeColor = needsSetup ? Color.White : Ink;
+		start.BackColor = needsSetup ? Color.White : Teal;
+		start.ForeColor = needsSetup ? Ink : Color.White;
+		verification.Visible = true;
+		verification.ForeColor = Muted;
+		verification.Text = message.Length == 0 ? SettingsSummary() : message;
+		sampleResult.ForeColor = Muted;
+		sampleResult.Text = !options.Enabled ? "预览只在本机输出轨迹，不会更改 Windows 定位。" :
+			"先点“开始模拟”。小程序开始计时后，再点上面的按钮。";
+	}
+
 	private string SettingsSummary()
 	{
-		if (!options.Enabled)
-		{
-			return "设备门户发送已关闭。要把轨迹发送到 Windows，请在设备门户设置中启用发送。";
-		}
-		string text = (string.IsNullOrWhiteSpace(options.CertificatePath) ? "自动核对证书" : ("证书文件 " + options.CertificatePath));
-		return "设备门户发送已开启 · " + options.Address + " · " + text;
+		if (!options.Enabled) return "第一次用？点“一键配置”连接 Windows。只想看看跑道，也可以直接预览。";
+		if (options.SavedSecretUnreadable) return "无法读取已保存的密码。点“一键配置”重新登录。";
+		if (options.User.Length != 0 && options.Password.Length == 0)
+			return "设备门户已配置。点“先登录门户”，输入本次密码。";
+		return "已启用设备门户 · " + options.Address + "。点“开始模拟”后才会更改 Windows 定位。";
 	}
 
 	private async Task StartRun()
@@ -468,7 +496,7 @@ internal sealed class RunWindow : Form
 		}
 		previousRun.Visible = previousRun.Text.Length != 0;
 		verification.Visible = true;
-		start.Text = "开始模拟";
+		start.Text = options.Enabled ? "开始模拟" : "只看路线";
 		phase = Phase.Connecting;
 		lastPortalReadbackUtc = DateTime.MinValue;
 		UpdateView();
@@ -499,7 +527,7 @@ internal sealed class RunWindow : Form
 			Exception startError = null;
 			try
 			{
-				portal = new PortalSession(options.Address, options.User, options.Password, options.CertificatePath);
+				portal = new PortalSession(options.Address, options.User, options.Password, options.CertificatePath, options.PeerSha256);
 				TrackFix first = lapFixes[0];
 				await portal.StartAsync(first.Latitude, first.Longitude, CancellationToken.None);
 				lastPortalReadbackUtc = DateTime.UtcNow;
@@ -516,7 +544,9 @@ internal sealed class RunWindow : Form
 				phase = Phase.StartFailed;
 				UpdateOutput();
 				verification.ForeColor = Color.FromArgb(145, 75, 24);
-				verification.Text = "门户连接失败。" + startError.GetBaseException().Message;
+				verification.Text = portal?.SavedPeerChanged == true
+					? "设备门户证书已变化。请点“一键配置”重新核对并登录。"
+					: "门户连接失败，请点“一键配置”检查。" + startError.GetBaseException().Message;
 				bool ok = await ReleasePortal();
 				stop.Enabled = !ok;
 				start.Enabled = ok;
@@ -534,10 +564,10 @@ internal sealed class RunWindow : Form
 		startingFeed = null;
 		phase = Phase.Running;
 		samplingRequested = false;
-		sampleResult.Text = "定位到操场后，在小程序开始跑步，再点“开始采样”。";
+		sampleResult.Text = options.Enabled ? "等小程序定位到操场，点“开始乐跑”。计时开始后再回到这里。" : "正在预览路线，只输出本机 NMEA 数据。";
 		sampleResult.ForeColor = Muted;
 		verification.ForeColor = Muted;
-		verification.Text = (options.Enabled ? ("起点已回读，正在向 " + options.Address + " 发送轨迹。") : "本机 NMEA 正在输出。要通过设备门户发送到 Windows，请停止模拟后启用门户。");
+		verification.Text = (options.Enabled ? ("起点已确认，正在向 " + options.Address + " 发送轨迹。") : "正在预览，未向 Windows 发送位置。连接前先点“停止预览”。");
 		start.Enabled = false;
 		stop.Enabled = true;
 		sample.Enabled = true;
@@ -607,7 +637,7 @@ internal sealed class RunWindow : Form
 				{
 					if (portal == active && feed != null)
 					{
-						string reason = "发送中断。" + sendError.GetBaseException().Message;
+						string reason = active.SavedPeerChanged ? "门户证书已变化，请重新点“一键配置”核对。" : "发送中断。" + sendError.GetBaseException().Message;
 						if (await StopRun(reason))
 						{
 							verification.ForeColor = Color.FromArgb(145, 75, 24);
@@ -704,9 +734,9 @@ internal sealed class RunWindow : Form
 		stop.Enabled = !ok;
 		if (ok)
 		{
-			stop.Text = "停止模拟";
+			stop.Text = options.Enabled ? EndAction : "停止预览";
 		}
-		start.Text = "再跑一次";
+		start.Text = options.Enabled ? "再跑一次" : "再次预览";
 		if (!ok)
 		{
 			phase = Phase.RestorePending;
@@ -723,11 +753,13 @@ internal sealed class RunWindow : Form
 		previousRun.Visible = previousRun.Text.Length != 0;
 		if (ok)
 		{
-			verification.Visible = false;
+			verification.Visible = options.Enabled;
+			verification.ForeColor = Teal;
+			verification.Text = "本轮模拟已结束，已停止发送位置。";
 		}
 		if (!samplingRequested)
 		{
-			sampleResult.Text = "本轮未启动小程序采样。";
+			sampleResult.Text = "本轮没有刷新小程序。";
 		}
 		return ok;
 	}
@@ -791,7 +823,7 @@ internal sealed class RunWindow : Form
 
 	private void SamplerChanged()
 	{
-		sample.Text = (sampler.Running ? "停止采样" : "开始采样");
+		sample.Text = sampler.Running ? "只停止刷新（模拟继续）" : SampleAction;
 		sampleResult.ForeColor = (sampler.Running ? Teal : Muted);
 		sampleResult.Text = sampler.Status;
 	}
@@ -805,7 +837,7 @@ internal sealed class RunWindow : Form
 	private void UpdateOutput()
 	{
 		bool flag = phase == Phase.Running && windowsConnection != null && windowsConnection.Connected;
-		systemStatus.Text = (flag ? "Windows 定位连接   1 · 已读到轨迹" : ((phase == Phase.Running) ? "Windows 定位连接   0 · 等待有效读数" : "Windows 定位连接   0"));
+		systemStatus.Text = (flag ? "Windows 已读到模拟位置" : ((phase == Phase.Running) ? "正在等待 Windows 定位读数" : "Windows 定位检测未启动"));
 		systemStatus.ForeColor = (flag ? Teal : Ink);
 		string text;
 		if (!options.Enabled)

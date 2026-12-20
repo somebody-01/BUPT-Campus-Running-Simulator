@@ -2,8 +2,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Globalization;
-using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Security.Authentication;
@@ -18,19 +16,19 @@ internal static class ReleaseChecker
     private const int MaxBytes = 512 * 1024;
     private const string Owner = "somebody-01";
 
-    // Called only by the main window's Shown event. Do all disk and network work off the UI thread.
-    internal static void OnShown(Form owner, string repository, string assetPrefix, string storageName)
+    private static int started;
+
+    // A new interactive process gets one background check, regardless of the last launch.
+    internal static void OnShown(Form owner, string repository, string assetPrefix)
     {
-        if (owner == null || !SafeName(repository) || !SafeName(assetPrefix) || !SafeName(storageName))
+        if (owner == null || !SafeName(repository) || !SafeName(assetPrefix))
             return;
 
+        if (System.Threading.Interlocked.Exchange(ref started, 1) != 0) return;
         _ = Task.Run(async () =>
         {
             try
             {
-                if (!ClaimToday(storageName))
-                    return;
-
                 Version assembly = typeof(ReleaseChecker).Assembly.GetName().Version;
                 var current = new Version(assembly.Major, assembly.Minor, assembly.Build);
                 string json = await GetLatestAsync(repository, current).ConfigureAwait(false);
@@ -40,7 +38,7 @@ internal static class ReleaseChecker
             }
             catch (Exception)
             {
-                // A busy marker, an unavailable service or a closed window must not interrupt startup.
+                // An unavailable service or a closed window must not interrupt startup.
             }
         });
     }
@@ -49,38 +47,6 @@ internal static class ReleaseChecker
     {
         return value != null && Regex.IsMatch(value, @"\A[A-Za-z0-9][A-Za-z0-9._-]{0,127}\z")
             && !value.EndsWith(".", StringComparison.Ordinal);
-    }
-
-    private static bool ClaimToday(string storageName)
-    {
-        string root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        if (string.IsNullOrEmpty(root))
-            return false;
-
-        string directory = Path.Combine(root, "LocalApps", storageName);
-        Directory.CreateDirectory(directory);
-        // The exclusive handle covers both the check and the write, including simultaneous launches.
-        using (var file = new FileStream(Path.Combine(directory, "last-update-check.txt"),
-                   FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
-        {
-            byte[] today = Encoding.ASCII.GetBytes(DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-            if (file.Length == today.Length)
-            {
-                bool same = true;
-                foreach (byte b in today)
-                    if (file.ReadByte() != b)
-                        same = false;
-                if (same)
-                    return false;
-            }
-
-            // Failed network checks also count toward today's limit.
-            file.Position = 0;
-            file.Write(today, 0, today.Length);
-            file.SetLength(today.Length);
-            file.Flush(true);
-            return true;
-        }
     }
 
     private static async Task<string> GetLatestAsync(string repository, Version current)
@@ -98,6 +64,7 @@ internal static class ReleaseChecker
             MaxResponseContentBufferSize = MaxBytes
         })
         {
+            client.DefaultRequestHeaders.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue { NoCache = true };
             client.DefaultRequestHeaders.UserAgent.ParseAdd("LocalApps-UpdateCheck/" + current);
             client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
             string api = "https://api.github.com/repos/" + Owner + "/" + repository + "/releases/latest";

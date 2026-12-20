@@ -56,6 +56,8 @@ internal sealed class PortalSession : IDisposable
 	private readonly Uri origin;
 
 	private readonly PortalCertificatePin certificatePin;
+	private readonly string expectedPeer;
+	internal bool SavedPeerChanged { get; private set; }
 
 	private byte[] verifiedServerCertificate;
 
@@ -101,7 +103,7 @@ internal sealed class PortalSession : IDisposable
 	{
 	}
 
-	public PortalSession(string origin, string user, string password, string certificatePath)
+	public PortalSession(string origin, string user, string password, string certificatePath, string expectedPeer = "")
 	{
 		Uri uri = LocalAddress(origin);
 		bool flag = !string.IsNullOrEmpty(user);
@@ -114,6 +116,9 @@ internal sealed class PortalSession : IDisposable
 			throw new ArgumentException("使用门户凭据时须填写 HTTPS 网址，且用户名中不能包含冒号。");
 		}
 		this.origin = uri;
+		this.expectedPeer = expectedPeer ?? "";
+		if (this.expectedPeer.Length != 0 && uri.Scheme != Uri.UriSchemeHttps)
+			throw new ArgumentException("记住的密码只能用于原来的本机 HTTPS 地址。");
 		if (!string.IsNullOrWhiteSpace(certificatePath))
 		{
 			if (uri.Scheme != Uri.UriSchemeHttps)
@@ -144,12 +149,20 @@ internal sealed class PortalSession : IDisposable
 			httpClientHandler2.ServerCertificateCustomValidationCallback = delegate(HttpRequestMessage request, X509Certificate2 cert, X509Chain chain, SslPolicyErrors errors)
 			{
 				bool flag = PortalTls.Validate(origin, request, cert, chain, errors, certificatePin);
+				if (flag && expectedPeer.Length > 0 &&
+					(cert == null || !string.Equals(PortalTls.Fingerprint(cert.RawData), expectedPeer, StringComparison.OrdinalIgnoreCase)))
+				{
+					SavedPeerChanged = true;
+					CertificateReport = "门户证书已更换。请重新核对并输入密码。";
+					verifiedServerCertificate = null;
+					return false;
+				}
 				verifiedServerCertificate = ((flag && cert != null) ? cert.RawData : null);
 				if (CollectCertificateReport)
 				{
 					string text = ((certificatePin == null) ? (errors switch
 					{
-						SslPolicyErrors.RemoteCertificateChainErrors => flag ? "本机 HTTP.sys 端口绑定" : "Windows 信任链及本机 HTTP.sys 端口绑定", 
+						SslPolicyErrors.RemoteCertificateChainErrors => flag ? "本机门户证书或 HTTP.sys 端口绑定" : "Windows 信任链及本机门户证书或 HTTP.sys 端口绑定",
 						SslPolicyErrors.None => "Windows 系统信任链", 
 						_ => "Windows TLS 校验", 
 					}) : (certificatePin.IsRootAuthority ? "所选根证书" : "所选门户证书"));
@@ -424,49 +437,27 @@ internal sealed class PortalSession : IDisposable
 	private async Task SetFirstPoint(Point p, CancellationToken token)
 	{
 		pending = p;
-		int num = default(int);
-		string[] array = default(string[]);
-		int num2 = default(int);
-		string path = default(string);
-		switch (num)
+		// The first endpoint varies by Device Portal version. Keep the one that confirms the write.
+		foreach (string path in new[] { PositionPath, OverridePath })
 		{
-		default:
-			array = new string[2] { "ext/location/position", "ext/location/override" };
-			num2 = 0;
-			goto IL_02e7;
-		case 0:
-		case 1:
-		case 2:
+			try
 			{
-				try
+				await Request(path, p, token).ConfigureAwait(false);
+				if (p.Matches(await ReadPoint(token).ConfigureAwait(false)) && await IsOverridden(token).ConfigureAwait(false))
 				{
-					await Request(path, p, token).ConfigureAwait(continueOnCapturedContext: false);
-					if (p.Matches(await ReadPoint(token).ConfigureAwait(continueOnCapturedContext: false)) && await IsOverridden(token).ConfigureAwait(continueOnCapturedContext: false))
-					{
-						writePath = path;
-						last = p;
-						pending = null;
-						break;
-					}
+					writePath = path;
+					last = p;
+					pending = null;
+					return;
 				}
-				catch (PortalError portalError)
-				{
-					if (path == "ext/location/override" || (portalError.Status != 400 && portalError.Status != 404 && portalError.Status != 405 && portalError.Status != 501))
-					{
-						throw;
-					}
-				}
-				num2++;
-				goto IL_02e7;
 			}
-			IL_02e7:
-			if (num2 < array.Length)
+			catch (PortalError error) when (path == PositionPath &&
+				(error.Status == 400 || error.Status == 404 || error.Status == 405 || error.Status == 501))
 			{
-				path = array[num2];
-				goto case 0;
+				// Older portals accept the point at the override endpoint.
 			}
-			throw new InvalidDataException("设备门户未回读首个轨迹点，无法开始系统定位回放。");
 		}
+		throw new InvalidDataException("设备门户没有回读起点。请检查设备门户版本和定位设置。");
 	}
 
 	public async Task StartAsync(double latitude, double longitude, CancellationToken token)

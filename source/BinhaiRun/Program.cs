@@ -93,7 +93,7 @@ internal static class Program
 	[STAThread]
 	private static int Main(string[] args)
 	{
-		if (args.Length == 2 && args[0] == "--configure-device-portal")
+		if (args.Length == 2 && args[0] == PortalSetupRunner.WorkerFlag)
 		{
 			return PortalSetupRunner.RunWorker(args[1]);
 		}
@@ -102,7 +102,8 @@ internal static class Program
 			return WindowsReadback.RunChild();
 		}
 		PortalOptions portalOptions = null;
-		if (args.Length != 0)
+		bool resume = args.Length == 1 && args[0] == PortalResume.Flag;
+		if (args.Length != 0 && !resume)
 		{
 			if (args.Length != 1 || args[0] != "--start-local-portal")
 			{
@@ -137,13 +138,13 @@ internal static class Program
 		}
 		Application.EnableVisualStyles();
 		Application.SetCompatibleTextRenderingDefault(defaultValue: false);
-		using (RunWindow mainForm = new RunWindow(portalOptions))
+		using (RunWindow mainForm = new RunWindow(portalOptions, resume))
 		{
 			// Device Portal helpers exit above. Only a normal interactive launch checks for releases.
-			if (args.Length == 0)
+			if (args.Length == 0 || resume)
 			{
 				mainForm.Shown += (sender, e) => ReleaseChecker.OnShown(mainForm,
-					"BUPT-Campus-Running-Simulator", "BUPT-Campus-Running-Simulator", "BUPTRunSimulator");
+					"BUPT-Campus-Running-Simulator", "BUPT-Campus-Running-Simulator");
 			}
 			Application.Run(mainForm);
 		}

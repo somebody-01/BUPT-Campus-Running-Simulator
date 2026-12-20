@@ -210,7 +210,7 @@ internal sealed class HomeTarget
 		HomeTarget homeTarget = new HomeTarget(found);
 		if (!homeTarget.Available())
 		{
-			throw new InvalidOperationException("请先还原微信小程序窗口，再开始采样。");
+			throw new InvalidOperationException("请先还原微信小程序窗口，再点按钮开始刷新。");
 		}
 		return homeTarget;
 	}
@@ -270,7 +270,7 @@ internal sealed class HomeTarget
 			IntPtr ancestor = Native.GetAncestor(Native.WindowFromPoint(p), 2u);
 			if (!Native.IsMiniProgram(ancestor) || !Native.ScreenToClient(ancestor, ref p))
 			{
-				throw new InvalidOperationException("鼠标未指向微信小程序。重新开始采样可再选一次。");
+				throw new InvalidOperationException("鼠标未指向微信小程序。再次点击刷新按钮可以重新选择。");
 			}
 			return BindManual(ancestor, p);
 		}

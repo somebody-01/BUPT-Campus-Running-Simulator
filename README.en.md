@@ -2,39 +2,49 @@
 
 # BUPT Campus Running Simulator
 
-BUPT uses a WeChat mini program called **BUPT智慧体育** for campus runs. I tried several route simulators on Windows and found them awkward to use with the mini program, so I built my own for the track at Binhai Stadium.
+I built this tool around the track at Binhai Stadium after trying several route simulators with BUPT’s WeChat mini program, **BUPT智慧体育**.
 
-[Download v1.0.1 for Windows x64](https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases/download/v1.0.1/BUPT-Campus-Running-Simulator-v1.0.1-Setup-x64.exe)
+**[Download v1.0.2 for Windows x64](https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases/download/v1.0.2/BUPT-Campus-Running-Simulator-v1.0.2-Setup-x64.exe)**
 
-## First run
+Choose **只看路线** to preview the track. To send simulated positions to Windows, choose **一键配置** (Quick setup). Setup leaves your location unchanged.
 
-Open **使用说明 → 初次配置教程** for the setup guide. You can preview the route in the main window without Windows Device Portal. To send the simulated position to apps that use Windows location services, follow these steps.
+## First-time setup
 
-1. Search for Developer Mode in Windows Settings and enable it with administrator privileges. Turn on Device Portal, enable authentication and set a portal username and password. If the switch won’t turn on, see the next section.
-2. In the simulator, open **设备门户设置** and click **检测本机地址** to find the local address. Check the HTTPS port and enter your portal credentials. Click **使用自动核对** to review the certificate, then **测试连接** to test the connection.
-3. Once you see **连接成功**, tick **开始模拟时，将位置发送到 Windows 设备门户** and click **应用设置**. The app keeps the password only for this session. Enter it again next time.
+**If Device Portal is already on**, you can usually finish in two steps.
 
-## Trouble downloading the Device Portal component?
+1. Click **一键配置**. The app finds the local HTTPS address and verifies the certificate. When you see **证书已核对，请登录**, enter the username and password you set in Windows Device Portal.
+2. Click **连接并保存** (Connect and save). When you see **配置完成**, you are ready. Select **在这台电脑上记住密码** to remember the password on this PC. By default it lasts only for this session.
 
-This can be the trickiest part of setup. If Windows reports a missing Developer Mode package, open **设备门户设置 → 从镜像拉取并配置…**.
+**If Device Portal is off**, follow the prompts for any missing steps.
 
-- **If you see 内置离线组件**, try that first. The app includes an offline Developer Mode package and shows this option only on compatible systems.
-- **If the option is missing**, use Windows Update or select a Windows Languages and Optional Features image that matches your system.
+- **Missing component.** Review the changes and approve the Windows administrator prompt. Setup checks the bundled offline package against your system before installing it. The package is for compatible Windows x64 clients with component baseline 26100. If it does not match, setup stops and explains what to do next.
+- **Restart required.** Save your work, choose **现在重启…** and confirm. Setup opens once at your next sign-in. You can also restart later and reopen **一键配置** yourself.
+- **Windows settings required.** Click **打开 Windows 设置**. Turn on Developer Mode and Device Portal, keep authentication enabled, then create and save your portal credentials. Switch back to recheck automatically, or click **重新检测**.
 
-**仅获取组件** only prepares the files. To install them, click **获取并自动配置** and follow the Windows prompts. After installing a new component, save your work and restart your PC. Turn Device Portal back on, set up authentication, then click **重新检测** in the simulator.
+Use the credentials you set in Device Portal. Keep your WeChat password and Windows sign-in PIN private. Device Portal supports network access, so use a dedicated password. If you choose to remember it, Windows protects the saved password under your current account. To remove it, choose **高级设置 → 忘记已存密码**.
 
-If you’re stuck, a trusted AI assistant that processes files locally can inspect the main executable, `北邮校园跑模拟器.exe`, alongside a redacted error message to help identify missing components or settings. **Keep usernames, passwords, tokens and private keys out of the conversation.**
+## Using the simulator
 
-## Starting and stopping
+1. Click **开始模拟** (Start simulation). Wait for **最近回读**, then open **BUPT智慧体育** in WeChat for Windows. Check that the map shows Binhai Stadium.
+2. Click **开始乐跑** in the mini program. Wait for the timer to start and keep the running page visible.
+3. In the simulator, click **点击「开始乐跑」后点这里** to start periodic refreshes. If a five-second countdown appears, hold the pointer over the home icon at the upper left of the mini program until binding succeeds.
+4. Click **结束模拟并恢复定位** when finished. End the timer and activity separately in the mini program.
 
-Click **开始模拟** to watch the route in the main window. If Device Portal is enabled, wait for **最近回读** before checking the map. The in-app guide under **使用说明** covers sampling.
+**只停止刷新（模拟继续）** pauses refreshes while location output continues. If you see **重试恢复**, click it and wait for confirmation. If needed, open **高级设置 → 打开门户首页** and check **Location → Override**. Turn it off manually only after confirming that no other session needs it.
 
-**Click 停止模拟 when you’re done.** The **停止采样** button stops sampling only. Location output continues. Confirm that Windows has returned to its normal location before exiting. If the app can’t confirm this, click **重试恢复** or turn off **Override** on the **Location** page in Device Portal.
+## Troubleshooting
+
+| Symptom | What to try |
+| --- | --- |
+| The certificate changed | Run **一键配置** again. Check the address before signing in. To replace an old certificate selection, choose **改用自动核对**. |
+| Sign-in failed | Check the credentials and authentication setting in Windows Device Portal, then click **连接并保存**. |
+| Windows is waiting for a position | Check the **最近回读** timestamp, then check Windows and desktop location permissions via **高级设置 → 位置权限**. |
+| Refreshes increase but distance stands still | Check the mini program timer and restore its window. The simulator estimates distance. The mini program keeps its own record. |
+
+For more help, open **使用说明** or the [Microsoft Device Portal guide](https://learn.microsoft.com/en-us/windows/advanced-settings/device-portal-desktop).
 
 ## Updates
 
-You can check for updates under **使用说明 → 检查更新**.
+Each time the main window opens, the app checks GitHub for a stable release in the background. Confirming a prompt opens the download link in your browser. Installation is manual. **使用说明 → 检查更新** opens the [releases page](https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases).
 
-Starting with v1.0.1, the app checks GitHub for stable releases in the background at startup, at most once per user per day. A prompt appears only for a newer version with a matching download. Confirming opens the download in your browser. Nothing is installed automatically. You can dismiss the prompt or work offline.
-
-Upgrade from v1.0.0 manually. On Windows, download the new installer, close the app and uninstall the previous NSIS version before running the new installer.
+Before upgrading, stop the simulation, confirm that normal location has returned and exit. If you previously used the installer, remove the old version in Windows Settings before running the new installer.

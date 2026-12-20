@@ -1,18 +1,18 @@
 {
   "title": "北邮校园跑模拟器",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "slug": "BUPTRunSimulator",
   "folder": "BUPT Run Simulator",
-  "filever": "1.0.1.0",
+  "filever": "1.0.2.0",
   "label": "北邮校园跑模拟器",
   "main": "北邮校园跑模拟器.exe",
   "old": "BUPTRunSimulator-2026-12-02",
   "intro": "安装仅复制应用文件并创建所选快捷方式，不会开启开发人员模式、设备门户或更改定位。",
   "remove": "请先停止模拟，确认系统定位已恢复，再退出模拟器。卸载不会更改设备门户或开发人员模式。",
   "note": "安装不会更改系统定位。有关个人数据和卸载须知，请参阅包内使用说明。",
-  "tag": "v1.0.1",
+  "tag": "v1.0.2",
   "marker": ".BUPTRunSimulator-nsis.ini",
-  "installer": "BUPT-Campus-Running-Simulator-v1.0.1-Setup-x64.exe",
+  "installer": "BUPT-Campus-Running-Simulator-v1.0.2-Setup-x64.exe",
   "license_page": false,
   "notice": "",
   "icon": "source/app.ico",
@@ -20,8 +20,8 @@
     "北邮校园跑模拟器.exe"
   ],
   "files": {
-    "北邮校园跑模拟器.exe": "c5a610db89fa16b6286c69ceb49f86d951eb4b0c746ead49bec03afb03cb492d"
+    "北邮校园跑模拟器.exe": "57be164fbd368143618f5c04a9f934f17bf30a6c77c5d88120079a593fd256ac"
   },
-  "installer_sha256": "be222bf71017209cf6fd912dfa7e5b2006f35823becbd83522b8c98120da7cac",
-  "date": "2026-12-20"
+  "installer_sha256": "331ff7daceb6ba6357bd1086aeccec241fe406f68d91eee7a04a176d69660a15",
+  "date": "2026-12-21"
 }

@@ -37,6 +37,10 @@ internal sealed class PortalSetupReport
 
 	public bool RestartRequired { get; set; }
 
+	public bool DeveloperMode { get; set; }
+
+	public bool PortReachable { get; set; }
+
 	internal string Describe()
 	{
 		List<string> list = new List<string>();

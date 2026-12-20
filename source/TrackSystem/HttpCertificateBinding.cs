@@ -253,6 +253,9 @@ internal static class HttpCertificateBinding
 		}
 	}
 
+	internal static byte[] PortalLeaf(string thumbprint) =>
+		LookupPublicCertificate("Windows Web Management", thumbprint);
+
 	private static byte[] LookupPublicCertificate(string name, string thumbprint)
 	{
 		using X509Store x509Store = new X509Store(name, StoreLocation.LocalMachine);

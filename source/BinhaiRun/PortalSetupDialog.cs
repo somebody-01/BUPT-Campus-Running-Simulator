@@ -2,373 +2,261 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
-using System.Text;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using TrackSystem;
 
 namespace BinhaiRun;
 
 internal sealed class PortalSetupDialog : Form
 {
-	private enum SourceKind
+	private enum Next { Inspect, Configure, Settings, Restart, Connect, AutoCertificate, Finish }
+	private static readonly Color Ink = Color.FromArgb(23, 49, 45);
+	private static readonly Color Teal = Color.FromArgb(14, 103, 84);
+	private static readonly Color Muted = Color.FromArgb(71, 91, 84);
+	private static readonly Color Warning = Color.FromArgb(155, 70, 17);
+	private readonly PortalOptions options;
+	private readonly bool resumed;
+	private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
+	private readonly Label[] steps = new Label[3];
+	private readonly Label heading = Caption(16, true);
+	private readonly Label detail = Caption(10, false);
+	private readonly Label endpoint = Caption(9, false);
+	private readonly Label note = Caption(9, false);
+	private readonly TextBox user = new TextBox { Dock = DockStyle.Fill, MaxLength = 300, AccessibleName = "门户用户名" };
+	private readonly TextBox password = new TextBox { Dock = DockStyle.Fill, MaxLength = 300, UseSystemPasswordChar = true, AccessibleName = "门户密码" };
+	private readonly CheckBox remember = new CheckBox { AutoSize = true, Text = "在这台电脑上记住密码", Margin = new Padding(2, 7, 2, 2) };
+	private readonly TableLayoutPanel account = new TableLayoutPanel();
+	private readonly TextBox diagnostic = new TextBox { Multiline = true, ReadOnly = true, WordWrap = true, ScrollBars = ScrollBars.Vertical,
+		BackColor = Color.White, AccessibleName = "详细检测结果", Dock = DockStyle.Top, Height = 108, Visible = false };
+	private readonly Button next = ButtonFor("重新检测", true);
+	private readonly Button again = ButtonFor("重新检测");
+	private readonly Button close = ButtonFor("稍后再说");
+	private readonly Button more = ButtonFor("查看详情");
+	private readonly Button forget = ButtonFor("忘记密码");
+	private readonly Panel scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+	private readonly TableLayoutPanel body = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 1, AutoSize = true, Margin = Padding.Empty };
+	private string address = "";
+	private string certificatePath;
+	private string fingerprint = "";
+	private string details = "";
+	private bool busy;
+	private bool installing;
+	private bool waitingForSettings;
+	private bool restartRequested;
+	private bool storedLoaded;
+	private bool dead => lifetime.IsCancellationRequested || IsDisposed || Disposing;
+	private Next stage;
+	internal string Summary { get; private set; } = "";
+
+	internal PortalSetupDialog(PortalOptions options, bool resumed = false)
 	{
-		Bundled,
-		Online,
-		Folder,
-		Iso
-	}
-
-	private enum Operation
-	{
-		Idle,
-		Inspect,
-		Prepare,
-		Configure
-	}
-
-	private sealed class Choice
-	{
-		internal readonly SourceKind Kind;
-
-		private readonly string text;
-
-		internal Choice(SourceKind kind, string text)
-		{
-			Kind = kind;
-			this.text = text;
-		}
-
-		public override string ToString()
-		{
-			return text;
-		}
-	}
-
-	private readonly ComboBox sources = new ComboBox();
-
-	private readonly TextBox path = new TextBox();
-
-	private readonly TextBox result = new TextBox();
-
-	private readonly Label description;
-
-	private readonly Label state;
-
-	private readonly TableLayoutPanel location;
-
-	private readonly Button inspect;
-
-	private readonly Button fetch;
-
-	private readonly Button configure;
-
-	private readonly Button cancel;
-
-	private readonly Button close;
-
-	private readonly Button copy;
-
-	private readonly Button browse;
-
-	private readonly Button checkPath;
-
-	private readonly Button settings;
-
-	private readonly string compatibility;
-
-	private readonly string[] paths = new string[4];
-
-	private SourceKind selected;
-
-	private Operation operation;
-
-	private CancellationTokenSource active;
-
-	private bool closing;
-
-	private bool closeAfterCancel;
-
-	internal PortalSetupReport LastReport { get; private set; }
-
-	internal string ReturnText { get; private set; }
-
-	internal PortalSetupDialog()
-	{
+		this.options = options;
+		this.resumed = resumed;
+		certificatePath = options.CertificatePath ?? "";
 		SuspendLayout();
-		Text = "从镜像拉取并配置 · Windows 设备门户";
-		Font = new Font("Microsoft YaHei UI", 9.5f);
+		Text = "一键配置 · 北邮校园跑模拟器";
+		Font = new Font("Microsoft YaHei UI", 10f);
 		BackColor = Color.White;
-		base.StartPosition = FormStartPosition.CenterParent;
-		base.ClientSize = new Size(708, 484);
-		MinimumSize = new Size(538, 398);
-		TableLayoutPanel tableLayoutPanel = new TableLayoutPanel
+		ForeColor = Ink;
+		AutoScaleDimensions = new SizeF(96f, 96f);
+		AutoScaleMode = AutoScaleMode.Dpi;
+		StartPosition = FormStartPosition.CenterParent;
+		MinimizeBox = false;
+		ShowInTaskbar = false;
+		ClientSize = new Size(620, 422);
+		MinimumSize = new Size(470, 390);
+		Padding = new Padding(20, 16, 20, 12);
+
+		var strip = new TableLayoutPanel { Dock = DockStyle.Top, Height = 45, ColumnCount = 3, RowCount = 1, Margin = Padding.Empty };
+		string[] captions = { "1   检查组件", "2   开启门户", "3   验证并连接" };
+		for (int i = 0; i < steps.Length; i++)
 		{
-			Dock = DockStyle.Fill,
-			Padding = new Padding(14, 10, 14, 10),
-			ColumnCount = 1,
-			RowCount = 8
-		};
-		tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-		for (int i = 0; i < tableLayoutPanel.RowCount; i++)
-		{
-			tableLayoutPanel.RowStyles.Add((i == 5) ? new RowStyle(SizeType.Percent, 100f) : new RowStyle(SizeType.AutoSize));
+			strip.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 3f));
+			steps[i] = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Text = captions[i],
+				Font = new Font(Font, FontStyle.Bold), Margin = new Padding(i == 0 ? 0 : 3, 0, 0, 6) };
+			strip.Controls.Add(steps[i], i, 0);
 		}
-		base.Controls.Add(tableLayoutPanel);
-		TableLayoutPanel tableLayoutPanel2 = new TableLayoutPanel
+		var footer = new FlowLayoutPanel { Dock = DockStyle.Bottom, FlowDirection = FlowDirection.RightToLeft, AutoSize = true,
+			AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, Padding = new Padding(0, 8, 0, 0) };
+		footer.Controls.AddRange(new Control[] { next, close, again, more });
+		Controls.Add(scroll);
+		Controls.Add(footer);
+		Controls.Add(strip);
+		scroll.Controls.Add(body);
+		body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+		body.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+		body.GrowStyle = TableLayoutPanelGrowStyle.AddRows;
+		heading.Margin = new Padding(0, 12, 0, 6);
+		body.Controls.Add(heading);
+		body.Controls.Add(detail);
+		ForAccount();
+		body.Controls.Add(endpoint);
+		body.Controls.Add(account);
+		body.Controls.Add(note);
+		body.Controls.Add(diagnostic);
+		scroll.ClientSizeChanged += delegate { LimitText(); };
+		user.Text = options.User ?? "";
+		user.TextChanged += delegate { if (storedLoaded) { password.Clear(); storedLoaded = false; } };
+		password.TextChanged += delegate { storedLoaded = false; };
+		remember.Checked = options.RememberPassword;
+		next.Click += async delegate { await ContinueAsync(); };
+		again.Click += async delegate { await InspectAsync(false); };
+		close.Click += delegate { Close(); };
+		forget.Click += delegate { Forget(); };
+		more.Click += delegate
 		{
-			Dock = DockStyle.Fill,
-			AutoSize = true,
-			ColumnCount = 2,
-			Margin = Padding.Empty
+			diagnostic.Visible = !diagnostic.Visible;
+			more.Text = diagnostic.Visible ? "收起详情" : "查看详情";
+			if (diagnostic.Visible) scroll.ScrollControlIntoView(diagnostic);
 		};
-		tableLayoutPanel2.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-		tableLayoutPanel2.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-		tableLayoutPanel2.Controls.Add(LabelFor("组件来源"), 0, 0);
-		sources.DropDownStyle = ComboBoxStyle.DropDownList;
-		sources.Dock = DockStyle.Fill;
-		sources.AccessibleName = "组件来源";
-		tableLayoutPanel2.Controls.Add(sources, 1, 0);
-		tableLayoutPanel.Controls.Add(tableLayoutPanel2, 0, 0);
-		description = LabelFor("");
-		description.Dock = DockStyle.Fill;
-		tableLayoutPanel.Controls.Add(description, 0, 1);
-		location = new TableLayoutPanel
+		CancelButton = close;
+		Shown += async delegate { LimitText(); await InspectAsync(!resumed); };
+		Activated += delegate
 		{
-			Dock = DockStyle.Fill,
-			AutoSize = true,
-			ColumnCount = 3,
-			Margin = Padding.Empty
+			if (!waitingForSettings || busy || dead) return;
+			waitingForSettings = false;
+			BeginInvoke(new Action(async () => { if (!dead && !busy) await InspectAsync(false); }));
 		};
-		location.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-		location.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-		location.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-		path.Dock = DockStyle.Fill;
-		path.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-		path.AccessibleName = "本地或共享来源路径";
-		browse = Command("浏览…", Browse);
-		checkPath = Command("检查路径", async delegate
+		FormClosing += delegate(object sender, FormClosingEventArgs e)
 		{
-			await Execute(apply: false, pathOnly: true);
-		});
-		location.Controls.Add(path, 0, 0);
-		location.Controls.Add(browse, 1, 0);
-		location.Controls.Add(checkPath, 2, 0);
-		tableLayoutPanel.Controls.Add(location, 0, 2);
-		fetch = Command("仅获取组件", async delegate
+			if (installing && e.CloseReason == CloseReason.UserClosing)
+			{
+				e.Cancel = true;
+				note.Text = "Windows 正在配置组件，请等它完成后再关闭。";
+				return;
+			}
+			lifetime.Cancel();
+			password.Clear();
+		};
+		SetPage(0, "正在读取本机设置", "只检查状态，不会开始模拟。", Next.Inspect, "检测中…");
+		SetBusy(true);
+		ResumeLayout(true);
+	}
+
+	private void ForAccount()
+	{
+		account.ColumnCount = 2;
+		account.Dock = DockStyle.Top;
+		account.AutoSize = true;
+		account.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+		account.Margin = new Padding(0, 5, 0, 3);
+		account.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+		account.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+		for (int i = 0; i < 3; i++) account.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+		for (int i = 0; i < 2; i++)
 		{
-			await Execute(apply: false, pathOnly: false);
-		});
-		configure = Command("获取并自动配置", async delegate
-		{
-			await Execute(apply: true, pathOnly: false);
-		});
-		inspect = Command("重新检测", async delegate
-		{
-			await Inspect();
-		});
-		settings = Command("Windows 开发者设置", OpenSettings);
-		tableLayoutPanel.Controls.Add(Buttons(fetch, configure, inspect, settings), 0, 3);
-		state = LabelFor("等待检测");
-		state.Font = new Font(Font, FontStyle.Bold);
-		state.Dock = DockStyle.Fill;
-		tableLayoutPanel.Controls.Add(state, 0, 4);
-		result.Multiline = true;
-		result.ReadOnly = true;
-		result.ScrollBars = ScrollBars.Vertical;
-		result.WordWrap = true;
-		result.Dock = DockStyle.Fill;
-		result.BackColor = Color.White;
-		result.AccessibleName = "检测与配置结果";
-		tableLayoutPanel.Controls.Add(result, 0, 5);
-		Label label = LabelFor("自动配置需要更改系统时，Windows 会请求管理员权限。新装组件后请先保存工作并重启电脑，再回 Windows 设置开启设备门户。");
-		label.Dock = DockStyle.Fill;
-		tableLayoutPanel.Controls.Add(label, 0, 6);
-		copy = Command("复制结果", Copy);
-		cancel = Command("取消获取", CancelPrepare);
-		close = Command("返回设备门户设置", base.Close);
-		tableLayoutPanel.Controls.Add(Buttons(copy, cancel, close), 0, 7);
-		if (PortalFodSource.TryGetOfficialMedia(out var text))
-		{
-			sources.Items.Add(new Choice(SourceKind.Bundled, "内置离线组件"));
-			sources.Items.Add(new Choice(SourceKind.Online, "Windows 在线镜像（微软官方）"));
+			var label = Caption(10, false);
+			label.Text = i == 0 ? "门户用户名" : "门户密码";
+			label.Margin = new Padding(0, 6, 10, 6);
+			label.Anchor = AnchorStyles.Left;
+			account.Controls.Add(label, 0, i);
+			account.Controls.Add(i == 0 ? user : password, 1, i);
 		}
-		compatibility = text;
-		sources.Items.Add(new Choice(SourceKind.Folder, "本地或共享 FoD 目录"));
-		sources.Items.Add(new Choice(SourceKind.Iso, "ISO 镜像"));
-		sources.SelectedIndexChanged += delegate
-		{
-			paths[(int)selected] = path.Text;
-			selected = ((Choice)sources.SelectedItem).Kind;
-			path.Text = paths[(int)selected] ?? "";
-			UpdateSource();
-		};
-		sources.SelectedIndex = 0;
-		base.Shown += async delegate
-		{
-			await Inspect();
-		};
-		base.FormClosing += OnClosing;
-		base.AutoScaleDimensions = new SizeF(96f, 96f);
-		base.AutoScaleMode = AutoScaleMode.Dpi;
-		ResumeLayout(performLayout: true);
+		var line = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Top, WrapContents = true, Margin = Padding.Empty };
+		line.Controls.AddRange(new Control[] { remember, forget });
+		account.Controls.Add(line, 1, 2);
+	}
+
+	private static Label Caption(float size, bool bold) => new Label
+	{
+		AutoSize = true, Anchor = AnchorStyles.Left | AnchorStyles.Right, UseMnemonic = false,
+		Margin = new Padding(0, 5, 0, 5), Font = new Font("Microsoft YaHei UI", size, bold ? FontStyle.Bold : FontStyle.Regular),
+		ForeColor = bold ? Ink : Muted, TextAlign = ContentAlignment.MiddleLeft
+	};
+
+	private static Button ButtonFor(string text, bool primary = false)
+	{
+		var b = new Button { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+			FlatStyle = FlatStyle.Flat, BackColor = primary ? Teal : Color.White, ForeColor = primary ? Color.White : Ink,
+			Text = text, Cursor = Cursors.Hand, Padding = new Padding(8, 4, 8, 4), Margin = new Padding(5, 3, 0, 3) };
+		b.FlatAppearance.BorderColor = primary ? Teal : Color.FromArgb(195, 210, 203);
+		return b;
 	}
 
 	protected override void OnLoad(EventArgs e)
 	{
-		Size size = Screen.FromControl(base.Owner ?? this).WorkingArea.Size;
-		MinimumSize = new Size(Math.Min(MinimumSize.Width, size.Width), Math.Min(MinimumSize.Height, size.Height));
-		base.Size = new Size(Math.Min(base.Width, size.Width), Math.Min(base.Height, size.Height));
+		Size screen = Screen.FromControl(Owner ?? this).WorkingArea.Size;
+		MinimumSize = new Size(Math.Min(MinimumSize.Width, screen.Width), Math.Min(MinimumSize.Height, screen.Height));
+		Size = new Size(Math.Min(Width, screen.Width), Math.Min(Height, screen.Height));
 		base.OnLoad(e);
 	}
 
-	private static Label LabelFor(string text)
+	protected override void Dispose(bool disposing)
 	{
-		Label label = new Label();
-		label.Text = text;
-		label.AutoSize = true;
-		label.UseMnemonic = false;
-		label.TextAlign = ContentAlignment.MiddleLeft;
-		label.Margin = new Padding(3, 5, 6, 5);
-		label.Anchor = AnchorStyles.Left;
-		return label;
-	}
-
-	private static Button Command(string text, Action action)
-	{
-		Button button = new Button();
-		button.Text = text;
-		button.AutoSize = true;
-		button.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-		button.Padding = new Padding(6, 2, 6, 2);
-		button.Margin = new Padding(3, 3, 5, 3);
-		button.UseVisualStyleBackColor = true;
-		Button button2 = button;
-		button2.Click += delegate
+		if (disposing && !lifetime.IsCancellationRequested)
 		{
-			action();
-		};
-		return button2;
-	}
-
-	private static Control Buttons(params Button[] children)
-	{
-		FlowLayoutPanel flowLayoutPanel = new FlowLayoutPanel();
-		flowLayoutPanel.Dock = DockStyle.Fill;
-		flowLayoutPanel.Margin = Padding.Empty;
-		flowLayoutPanel.AutoSize = true;
-		flowLayoutPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-		flowLayoutPanel.WrapContents = true;
-		FlowLayoutPanel flowLayoutPanel2 = flowLayoutPanel;
-		flowLayoutPanel2.Controls.AddRange(children);
-		return flowLayoutPanel2;
-	}
-
-	private void UpdateSource()
-	{
-		location.Visible = selected == SourceKind.Folder || selected == SourceKind.Iso;
-		switch (selected)
-		{
-		case SourceKind.Bundled:
-			description.Text = compatibility + "。从此程序提取并核对 SHA-256，无需联网。";
-			break;
-		case SourceKind.Online:
-			description.Text = compatibility + "。从微软 HTTPS 镜像获取所需区段，已有缓存会先核对 SHA-256。";
-			break;
-		case SourceKind.Folder:
-			description.Text = "选择匹配本机 Windows 的语言和可选功能目录，可填写共享路径或已挂载的镜像盘符。";
-			break;
-		default:
-			description.Text = "选择匹配本机 Windows 的语言和可选功能 ISO，可填写本地或共享文件路径。";
-			break;
+			lifetime.Cancel();
 		}
-		if (sources.Items.Count == 2)
+		base.Dispose(disposing);
+	}
+
+	private void LimitText()
+	{
+		int width = Math.Max(100, scroll.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 6);
+		foreach (Label label in new[] { heading, detail, endpoint, note }) label.MaximumSize = new Size(width, 0);
+	}
+
+	private void SetPage(int index, string title, string text, Next action, string primary, string hint = "", bool problem = false)
+	{
+		if (dead) return;
+		stage = action;
+		heading.Text = title;
+		heading.ForeColor = problem ? Warning : Ink;
+		detail.Text = text;
+		account.Visible = action == Next.Connect;
+		endpoint.Visible = address.Length > 0 && (action == Next.Connect || action == Next.Finish);
+		endpoint.Text = "本机地址  " + address;
+		note.Text = hint;
+		note.Visible = hint.Length > 0;
+		for (int i = 0; i < steps.Length; i++)
 		{
-			Label label = description;
-			label.Text = label.Text + Environment.NewLine + compatibility;
+			steps[i].ForeColor = i == index ? Color.White : (i < index ? Teal : Muted);
+			steps[i].BackColor = i == index ? Teal : (i < index ? Color.FromArgb(221, 242, 233) : Color.FromArgb(240, 244, 241));
 		}
-		RefreshButtons();
+		next.Text = primary;
+		again.Visible = action != Next.Inspect && action != Next.Finish;
+		close.Text = action == Next.Restart ? "稍后重启" : "返回";
+		more.Visible = details.Length != 0;
+		diagnostic.Text = details;
+		diagnostic.Visible = false;
+		more.Text = "查看详情";
+		forget.Visible = options.RememberPassword || options.SavedSecretUnreadable;
+		AcceptButton = action == Next.Connect || action == Next.Finish ? next : null;
+		scroll.AutoScrollPosition = Point.Empty;
 	}
 
-	private void RefreshButtons()
+	private void SetBusy(bool value)
 	{
-		bool flag = operation == Operation.Idle;
-		ComboBox comboBox = sources;
-		TextBox textBox = path;
-		Button button = browse;
-		bool flag2 = (checkPath.Enabled = flag);
-		bool flag4 = (button.Enabled = flag2);
-		bool enabled = (textBox.Enabled = flag4);
-		comboBox.Enabled = enabled;
-		Button button2 = fetch;
-		Button button3 = configure;
-		bool flag7 = (inspect.Enabled = flag);
-		bool enabled2 = (button3.Enabled = flag7);
-		button2.Enabled = enabled2;
-		cancel.Enabled = operation == Operation.Prepare && active != null && !active.IsCancellationRequested;
-		close.Enabled = operation != Operation.Configure;
-		copy.Enabled = result.TextLength != 0;
-		settings.Enabled = flag;
+		if (dead) return;
+		busy = value;
+		next.Enabled = again.Enabled = account.Enabled = !value && !restartRequested;
+		close.Enabled = !installing;
+		UseWaitCursor = value && !installing;
 	}
 
-	private void ShowText(string title, string detail)
+	private async Task ContinueAsync()
 	{
-		if (!closing && !base.IsDisposed)
+		if (busy || dead || restartRequested) return;
+		switch (stage)
 		{
-			state.Text = title;
-			result.Text = detail ?? "";
-			result.Select(0, 0);
-			result.ScrollToCaret();
-			ReturnText = result.Text;
-			RefreshButtons();
-		}
-	}
-
-	private void ShowReport(PortalSetupReport report)
-	{
-		if (!closing && !base.IsDisposed)
-		{
-			LastReport = report;
-			if (report.Status == "RestartRequired" || report.RestartRequired)
-			{
-				ShowText("请重启电脑", report.Describe());
-			}
-			else
-			{
-				ShowText(report.Stage, report.Describe());
-			}
-		}
-	}
-
-	private void Browse()
-	{
-		try
-		{
-			if (selected == SourceKind.Folder)
-			{
-				FolderBrowserDialog folderBrowserDialog = new FolderBrowserDialog();
-				folderBrowserDialog.Description = "选择 FoD 目录或已挂载的镜像";
-				folderBrowserDialog.ShowNewFolderButton = false;
-				using FolderBrowserDialog folderBrowserDialog2 = folderBrowserDialog;
-				if (folderBrowserDialog2.ShowDialog(this) == DialogResult.OK)
+			case Next.Configure: await InspectAsync(true); break;
+			case Next.Settings: OpenSettings(); break;
+			case Next.Restart: Restart(); break;
+			case Next.Finish: DialogResult = DialogResult.OK; break;
+			case Next.AutoCertificate: certificatePath = ""; password.Clear(); await InspectAsync(false); break;
+			case Next.Connect:
+				SetBusy(true);
+				try { await ConnectAsync(); }
+				finally
 				{
-					path.Text = folderBrowserDialog2.SelectedPath;
+					SetBusy(false);
+					if (!dead && stage == Next.Connect) FocusLogin();
 				}
-				return;
-			}
-			OpenFileDialog openFileDialog = new OpenFileDialog();
-			openFileDialog.Title = "选择 Windows 语言和可选功能 ISO";
-			openFileDialog.Filter = "Windows ISO 镜像 (*.iso)|*.iso";
-			openFileDialog.CheckFileExists = true;
-			using OpenFileDialog openFileDialog2 = openFileDialog;
-			if (openFileDialog2.ShowDialog(this) == DialogResult.OK)
-			{
-				path.Text = openFileDialog2.FileName;
-			}
-		}
-		catch (Exception ex)
-		{
-			ShowText("选择来源失败", ex.GetBaseException().Message);
+				break;
+			default: await InspectAsync(true); break;
 		}
 	}
 
@@ -376,320 +264,241 @@ internal sealed class PortalSetupDialog : Form
 	{
 		try
 		{
-			ProcessStartInfo processStartInfo = new ProcessStartInfo("ms-settings:developers");
-			processStartInfo.UseShellExecute = true;
-			Process.Start(processStartInfo);
+			waitingForSettings = true;
+			using var process = Process.Start(new ProcessStartInfo("ms-settings:developers") { UseShellExecute = true });
+			note.Text = "在 Windows 中设置完成后，切回这里会自动重新检测。也可以点“重新检测”。";
+			note.Visible = true;
 		}
-		catch (Exception ex)
+		catch (Exception)
 		{
-			ShowText("打开 Windows 开发者设置失败", ex.GetBaseException().Message);
-		}
-	}
-
-	private void Copy()
-	{
-		try
-		{
-			if (result.TextLength != 0)
-			{
-				Clipboard.SetText(result.Text);
-				state.Text = "结果已复制";
-			}
-		}
-		catch (Exception ex)
-		{
-			state.Text = "复制失败。" + ex.GetBaseException().Message;
+			waitingForSettings = false;
+			note.Text = "请在 Windows 设置里搜索“开发人员模式”。完成后切回这里点“重新检测”。";
+			note.Visible = true;
 		}
 	}
 
-	private async Task Inspect()
+	private void Restart()
 	{
-		if (operation != Operation.Idle)
-		{
-			return;
-		}
-		LastReport = null;
-		operation = Operation.Inspect;
-		ShowText("检测系统", "正在读取本机组件、设备门户服务和 HTTPS 端口…");
+		if (MessageBox.Show(this, "请先保存其他程序里正在编辑的内容。\n\n现在重启电脑吗？你下次登录时会自动打开一次配置窗口，不会开始模拟。", "确认重启",
+			MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
 		try
 		{
-			int num = default(int);
-			_ = num;
-			_ = 0;
-			try
+			PortalResume.RestartAfterConfirmation();
+			restartRequested = true;
+			SetBusy(false);
+			note.Text = "已请求 Windows 重启。若重启被取消，可以稍后手动重启并再次打开配置。";
+			note.Visible = true;
+		}
+		catch (Exception e)
+		{
+			note.Text = "未能自动重启。请手动重启，登录后点“一键配置”。 " + e.Message;
+			note.Visible = true;
+		}
+	}
+
+	private static bool NeedsChanges(PortalSetupReport r) =>
+		r.Status == "NeedsAdmin" || r.Status == "NeedsSource";
+
+	private async Task InspectAsync(bool offerSetup)
+	{
+		if (dead || installing || restartRequested) return;
+		SetBusy(true);
+		waitingForSettings = false;
+		details = "";
+		address = fingerprint = "";
+		password.Clear();
+		SetPage(0, resumed ? "继续上次的配置" : "检查这台电脑", "正在检查开发者组件、设备门户和本机 HTTPS 地址。", Next.Inspect, "检测中…");
+		try
+		{
+			var r = await PortalSetupRunner.InspectAsync();
+			if (dead) return;
+			details = r.Describe();
+			if (NeedsChanges(r) && offerSetup)
 			{
-				ShowReport(await PortalSetupRunner.InspectAsync());
+				string consent = r.Message + "\n\n按需使用内置包离线安装组件、开启开发人员模式或启动已配置的设备门户服务。门户可以通过网络访问，请保持身份验证开启。不会改密码或自动重启。\n\n继续配置吗？";
+				if (MessageBox.Show(this, consent, "允许配置 Windows 吗？", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes)
+				{
+					installing = true;
+					SetBusy(true);
+					SetPage(0, "正在配置 Windows", "请确认 Windows 的管理员提示。安装离线组件可能需要几分钟，这期间请保留本窗口。", Next.Inspect, "配置中…");
+					var time = Stopwatch.StartNew();
+					using var timer = new System.Windows.Forms.Timer { Interval = 1000 };
+					timer.Tick += delegate { if (!dead) heading.Text = "正在配置 Windows    " + time.Elapsed.ToString(@"mm\:ss"); };
+					timer.Start();
+					try { r = await PortalSetupRunner.ConfigureAsync(); }
+					finally { timer.Stop(); installing = false; }
+					if (dead) return;
+					details = r.Describe();
+				}
 			}
-			catch (Exception ex)
+			if (r.RestartRequired || r.Status == "RestartRequired")
 			{
-				ShowText("系统检测失败", ex.GetBaseException().Message);
+				SetPage(0,"保存好工作后再重启",r.Message,Next.Restart,"现在重启…",
+					"选择“现在重启”后，登录时会自动打开一次此窗口。也可以稍后手动重启，再点“一键配置”。");
 			}
+			else if (r.Status == "Ready")
+			{
+				await VerifyLocalAsync(r);
+			}
+			else if (r.Status == "NeedsSettings" || r.Status == "Unsupported")
+			{
+				SetPage(1, r.Status == "Unsupported" ? "内置组件不适用于这台电脑" : "还差 Windows 里的设置",
+					r.Message, Next.Settings, "打开 Windows 设置",
+					"开启“开发人员模式”和“设备门户”，保留身份验证。保存账号后，切回这里继续。", r.Status == "Unsupported");
+			}
+			else if (NeedsChanges(r) || r.Status == "Canceled")
+			{
+				SetPage(0,"配置尚未完成",r.Message,Next.Configure,"继续配置","只使用程序内置的离线组件，无需选择镜像。");
+			}
+			else
+			{
+				SetPage(0, r.Status == "Blocked" ? "此电脑受策略限制" : "这一步没有完成", r.Message, Next.Inspect, "重新检测", "可点“查看详情”检查原因。", true);
+			}
+		}
+		catch (Exception e)
+		{
+			if (dead) return;
+			details += Environment.NewLine + e.GetBaseException().Message;
+			SetPage(0, "检测没有完成", "请查看详情，确认 Windows 组件状态后重试。", Next.Inspect, "重新检测", "", true);
 		}
 		finally
 		{
-			EndOperation();
+			if (!dead)
+			{
+				SetBusy(false);
+				if (stage == Next.Connect) FocusLogin();
+			}
 		}
 	}
 
-	private async Task Execute(bool apply, bool pathOnly)
+	private void FocusLogin()
 	{
-		if (operation != Operation.Idle)
+		TextBox target = user.TextLength == 0 ? user : password;
+		target.Focus();
+		target.SelectAll();
+	}
+
+	private void ShowLogin(string message = "", bool error = false)
+	{
+		SetPage(2, error ? "再核对一下门户账号" : "证书已核对，请登录",
+			message.Length == 0 ? "填写你在 Windows「设备门户」里设置的用户名和密码。连接成功后会自动保存设置。" : message,
+			Next.Connect, "连接并保存", "不勾选时，密码只在本次运行中使用。勾选后由当前 Windows 账户保护。", error);
+	}
+
+	private async Task VerifyLocalAsync(PortalSetupReport report)
+	{
+		address = PortalOptions.DetectHttpsAddress();
+		if (string.IsNullOrEmpty(address) || address != report.PortalAddress || !report.PortReachable)
 		{
+			SetPage(1, "门户端口还在变化", "等几秒钟再试一次。", Next.Inspect, "重新检测", "", true);
 			return;
 		}
+		SetPage(2, "核对本机证书", "正在核对 " + address + "。此时不会发送账号或密码。", Next.Inspect, "核对中…");
+		using var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+		timeout.CancelAfter(TimeSpan.FromSeconds(12));
 		try
 		{
-			if (!apply)
+			using var session = new PortalSession(address, "", "", certificatePath) { CollectCertificateReport = true };
+			byte[] peer = await session.ReadServerCertificateAsync(timeout.Token);
+			if (dead) return;
+			fingerprint = PortalTls.Fingerprint(peer);
+			details += Environment.NewLine + session.CertificateReport;
+		}
+		catch (Exception e)
+		{
+			if (dead) return;
+			details += Environment.NewLine + e.GetBaseException().Message;
+			bool manual = certificatePath.Length > 0;
+			SetPage(2, "还不能确认门户证书",
+				manual ? "指定的证书文件不可用或与门户不匹配。可改用本机自动核对，或返回主窗口的高级设置重新选择。" :
+				"请确认设备门户已开启、系统时间正确。仍有问题时，请返回主窗口，在高级设置中选择已核对的门户公有证书。",
+				manual ? Next.AutoCertificate : Next.Inspect, manual ? "改用自动核对" : "重新检测", "没有发送密码，也没有更改 Windows 的证书信任。", true);
+			return;
+		}
+		if (options.SavedSecretUnreadable)
+		{
+			ShowLogin("Windows 无法读取上次保存的密码。请重新填写。", true);
+			return;
+		}
+		if (options.RememberPassword && !string.Equals(options.PeerSha256, fingerprint, StringComparison.OrdinalIgnoreCase))
+		{
+			ShowLogin("本机证书已更换，原密码没有发送。请核实下面的地址，再重新登录。", true);
+			return;
+		}
+		if (options.Password.Length > 0 && options.User == user.Text && options.Address == address &&
+			options.CertificatePath == certificatePath && options.PeerSha256 == fingerprint)
+		{
+			password.Text = options.Password;
+			storedLoaded = true;
+			ShowLogin();
+			await ConnectAsync();
+			return;
+		}
+		ShowLogin();
+	}
+
+	private async Task ConnectAsync()
+	{
+		if (dead) return;
+		string login = user.Text.Trim();
+		if (string.IsNullOrEmpty(login) || login.Contains(":") || password.TextLength == 0)
+		{
+			ShowLogin("请输入门户用户名和密码。用户名不能含冒号。", true);
+			return;
+		}
+		bool connected = false;
+		try
+		{
+			if (fingerprint.Length != 64 || address != PortalOptions.DetectHttpsAddress())
 			{
-				ShowText(detail: string.Concat(str2: await PrepareSource(), str0: (selected == SourceKind.Iso) ? "已核对 ISO 文件可读及介质格式。自动配置时将只读挂载，核对 Windows 组件、架构和适用性。" : ((selected == SourceKind.Folder) ? "已在目录中找到可读取的开发者组件 CAB。安装前将由 Windows 核对架构和适用性。" : "开发者模式组件包已核对 SHA-256。"), str1: Environment.NewLine), title: pathOnly ? "来源路径已检查" : "组件来源已准备");
+				password.Clear();
+				SetPage(1, "门户地址已变化", "请重新检测地址和证书，再登录。", Next.Inspect, "重新检测", "", true);
 				return;
 			}
-			LastReport = null;
-			operation = Operation.Inspect;
-			ShowText("检查配置条件", "正在复核本机状态…");
-			PortalSetupReport current = await PortalSetupRunner.InspectAsync();
-			if (closing || base.IsDisposed)
+			heading.Text = "验证账号和定位接口";
+			detail.Text = "正在检查连接。不会开启或修改位置覆盖。";
+			using var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+			timeout.CancelAfter(TimeSpan.FromSeconds(12));
+			using var session = new PortalSession(address, login, password.Text, certificatePath, fingerprint);
+			bool inUse = await session.TestConnectionAsync(timeout.Token);
+			if (dead) return;
+			connected = true;
+			options.Apply(true, address, login, password.Text, certificatePath, remember.Checked, fingerprint);
+			PortalResume.ClearIfOwned();
+			Summary = inUse ? "已连接，门户已有定位覆盖。请先在原会话关闭，或在门户 Location 页面关闭 Override。" :
+				"配置完成。要向 Windows 发送位置，请点“开始模拟”。";
+			SetPage(2, inUse ? "已连接，位置正在被占用" : "配置完成", Summary, Next.Finish, "返回主窗口", "", inUse);
+			if (!inUse) DialogResult = DialogResult.OK;
+		}
+		catch (Exception e)
+		{
+			if (dead) return;
+			details += Environment.NewLine + e.GetBaseException().Message;
+			if (connected)
 			{
+				ShowLogin("连接正常，但保存失败。可取消“记住密码”后重试。", true);
 				return;
 			}
-			ShowReport(current);
-			if (current.Status == "NeedsAdmin")
-			{
-				if (string.Equals(current.CapabilityState, "Unknown", StringComparison.OrdinalIgnoreCase))
-				{
-					string chosen = await PrepareSource();
-					if (!closing && !base.IsDisposed)
-					{
-						await Configure(chosen);
-					}
-					return;
-				}
-				current = await Configure("");
-				if (closing || base.IsDisposed)
-				{
-					return;
-				}
-			}
-			if (!(current.Status != "NeedsSource"))
-			{
-				string files = await PrepareSource();
-				if (!closing && !base.IsDisposed)
-				{
-					await Configure(files);
-				}
-			}
-		}
-		catch (OperationCanceledException)
-		{
-			ShowText("操作已取消", "可重新选择来源或重新检测本机状态。");
-		}
-		catch (Exception ex2)
-		{
-			ShowText("操作失败", ex2.GetBaseException().Message);
-		}
-		finally
-		{
-			EndOperation();
+			password.Clear();
+			if (e is HttpRequestException || e is OperationCanceledException || e is System.Security.Authentication.AuthenticationException)
+				SetPage(2, "连接中断", "请确认设备门户仍然开启。重新检测后再登录。", Next.Inspect, "重新检测", "", true);
+			else if (e.Message.Contains("401") || e.Message.Contains("403"))
+				ShowLogin("门户没有接受这组账号和密码。请填写设备门户里的账号，不要填写 Windows 开机 PIN。", true);
+			else
+				SetPage(2, "未能验证定位接口", "请查看详情，确认设备门户可以正常访问。", Next.Inspect, "重新检测", "", true);
 		}
 	}
 
-	private async Task<PortalSetupReport> Configure(string source)
+	private void Forget()
 	{
-		operation = Operation.Configure;
-		Stopwatch elapsed = Stopwatch.StartNew();
-		ShowText("等待授权或系统处理 · 已等待 00:00", "如果 Windows 显示管理员提示，请先完成授权。安装组件可能需要数分钟，请保留本窗口等待 Windows 返回结果。");
-		using System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer
-		{
-			Interval = 1000
-		};
-		timer.Tick += delegate
-		{
-			if (!closing && !base.IsDisposed)
-			{
-				TimeSpan elapsed2 = elapsed.Elapsed;
-				state.Text = $"等待授权或系统处理 · 已等待 {(long)elapsed2.TotalMinutes:00}:{elapsed2.Seconds:00}";
-			}
-		};
-		timer.Start();
-		PortalSetupReport report;
 		try
 		{
-			report = await PortalSetupRunner.ConfigureAsync(source);
+			options.ForgetPassword();
+			password.Clear();
+			remember.Checked = false;
+			forget.Visible = false;
+			ShowLogin("已清除本机保存的密码。需要连接时请重新填写。");
 		}
-		finally
-		{
-			timer.Stop();
-		}
-		ShowReport(report);
-		return report;
-	}
-
-	private async Task<string> PrepareSource()
-	{
-		operation = Operation.Prepare;
-		CancellationTokenSource preparing = new CancellationTokenSource();
-		try
-		{
-			active = preparing;
-			ShowText("准备组件来源", "正在检查所选来源…");
-			try
-			{
-				Action<string> progress = delegate(string value)
-				{
-					if (active == preparing && !preparing.IsCancellationRequested && !base.IsDisposed)
-					{
-						state.Text = value;
-					}
-				};
-				string ready;
-				if (selected == SourceKind.Bundled || selected == SourceKind.Online)
-				{
-					string text = ((selected == SourceKind.Bundled) ? (await PortalFodSource.PrepareBundledAsync(progress, preparing.Token)) : (await PortalFodSource.PrepareOfficialAsync(progress, preparing.Token)));
-					ready = text;
-				}
-				else
-				{
-					string picked = path.Text.Trim();
-					bool iso = selected == SourceKind.Iso;
-					Task<string> validation = Task.Run(() => CheckLocalSource(picked, iso), preparing.Token);
-					Task canceled = Task.Delay(-1, preparing.Token);
-					if (await Task.WhenAny(validation, canceled) != validation)
-					{
-						ObserveFault(validation);
-						preparing.Token.ThrowIfCancellationRequested();
-					}
-					ready = await validation;
-				}
-				preparing.Token.ThrowIfCancellationRequested();
-				return ready;
-			}
-			finally
-			{
-				active = null;
-			}
-		}
-		finally
-		{
-			if (preparing != null)
-			{
-				((IDisposable)preparing).Dispose();
-			}
-		}
-	}
-
-	private static void ObserveFault(Task task)
-	{
-		task.ContinueWith(delegate(Task t)
-		{
-			_ = t.Exception;
-		}, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
-	}
-
-	private static string CheckLocalSource(string input, bool iso)
-	{
-		if (string.IsNullOrWhiteSpace(input) || !Path.IsPathRooted(input))
-		{
-			throw new IOException("请输入完整的本地或共享路径，也可以点「浏览…」选择。");
-		}
-		string fullPath = Path.GetFullPath(input);
-		if (iso)
-		{
-			if (!Path.GetExtension(fullPath).Equals(".iso", StringComparison.OrdinalIgnoreCase))
-			{
-				throw new IOException("请选择 Windows 语言和可选功能 ISO 文件。");
-			}
-			using (FileStream fileStream = File.OpenRead(fullPath))
-			{
-				for (int i = 16; i < 32 && fileStream.Length >= 2048L * (long)i + 6; i++)
-				{
-					fileStream.Position = 2048L * (long)i + 1;
-					byte[] array = new byte[5];
-					if (fileStream.Read(array, 0, array.Length) == array.Length)
-					{
-						switch (Encoding.ASCII.GetString(array))
-						{
-						case "CD001":
-						case "BEA01":
-						case "NSR02":
-						case "NSR03":
-							return fullPath;
-						}
-						continue;
-					}
-					break;
-				}
-			}
-			throw new InvalidDataException("未识别出可读的 ISO/UDF 镜像。请选择 Windows 语言和可选功能介质。");
-		}
-		if (!Directory.Exists(fullPath))
-		{
-			throw new DirectoryNotFoundException("找不到可访问的目录。" + Environment.NewLine + fullPath);
-		}
-		string[] array2 = new string[2]
-		{
-			Path.Combine(fullPath, "LanguagesAndOptionalFeatures"),
-			fullPath
-		};
-		foreach (string text in array2)
-		{
-			if (!Directory.Exists(text))
-			{
-				continue;
-			}
-			foreach (string item in Directory.EnumerateFiles(text, "Microsoft-OneCore-DeveloperMode-Desktop-Package~31bf3856ad364e35~*~~.cab"))
-			{
-				using FileStream fileStream2 = File.OpenRead(item);
-				if (fileStream2.ReadByte() == 77 && fileStream2.ReadByte() == 83 && fileStream2.ReadByte() == 67 && fileStream2.ReadByte() == 70)
-				{
-					return text;
-				}
-			}
-		}
-		throw new FileNotFoundException("此目录及其 LanguagesAndOptionalFeatures 子目录中未找到有效的开发者模式 CAB。" + Environment.NewLine + fullPath);
-	}
-
-	private void EndOperation()
-	{
-		operation = Operation.Idle;
-		if (!closing && !base.IsDisposed)
-		{
-			RefreshButtons();
-			if (closeAfterCancel)
-			{
-				Close();
-			}
-		}
-	}
-
-	private void CancelPrepare()
-	{
-		if (active != null)
-		{
-			active.Cancel();
-			state.Text = "正在取消获取…";
-			RefreshButtons();
-		}
-	}
-
-	private void OnClosing(object sender, FormClosingEventArgs e)
-	{
-		if (operation == Operation.Configure)
-		{
-			e.Cancel = true;
-			state.Text = "Windows 配置完成后即可关闭";
-			return;
-		}
-		if (operation == Operation.Prepare && active != null)
-		{
-			e.Cancel = true;
-			closeAfterCancel = true;
-			CancelPrepare();
-			return;
-		}
-		if (operation == Operation.Inspect && LastReport == null)
-		{
-			ReturnText = "来源窗口已关闭，系统检测尚未完成。";
-		}
-		closing = true;
+		catch (Exception) { ShowLogin("清除失败，请检查当前账户是否可以保存设置。", true); }
 	}
 }

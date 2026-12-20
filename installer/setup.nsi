@@ -16,8 +16,8 @@ ShowUninstDetails show
 !include "FileFunc.nsh"
 !include "Sections.nsh"
 !define PRODUCT "北邮校园跑模拟器"
-!define VER "v1.0.1"
-!define RELEASE "2026-12-20"
+!define VER "v1.0.2"
+!define RELEASE "2026-12-21"
 !define KEY "Software\LocalApps\BUPTRunSimulator"
 !define ARP "Software\Microsoft\Windows\CurrentVersion\Uninstall\LocalApps.BUPTRunSimulator"
 !define LAUNCHER "北邮校园跑模拟器.exe"
@@ -33,11 +33,11 @@ ShowUninstDetails show
 Name "${PRODUCT} ${VER}"
 OutFile "${OUTPUT_INSTALLER_FILE}"
 BrandingText "Windows x64   /   ${VER}   /   ${RELEASE}"
-VIProductVersion "1.0.1.0"
+VIProductVersion "1.0.2.0"
 VIAddVersionKey "ProductName" "${PRODUCT}"
 VIAddVersionKey "FileDescription" "${PRODUCT} 安装程序 · ${VER}"
 VIAddVersionKey "ProductVersion" "${VER}"
-VIAddVersionKey "FileVersion" "1.0.1.0"
+VIAddVersionKey "FileVersion" "1.0.2.0"
 VIAddVersionKey "LegalCopyright" "北邮校园跑模拟器 · 本地打包"
 Var StartMenuFolder
 Var DeskChosen
@@ -54,7 +54,7 @@ Var MenuCreated
 !define MUI_ABORTWARNING
 !define MUI_UNABORTWARNING
 !define MUI_ICON "${APPICON}"
-!define MUI_WELCOMEPAGE_TITLE "安装 北邮校园跑模拟器 v1.0.1"
+!define MUI_WELCOMEPAGE_TITLE "安装 北邮校园跑模拟器 v1.0.2"
 !define MUI_WELCOMEPAGE_TEXT "安装仅复制应用文件并创建所选快捷方式，不会开启开发人员模式、设备门户或更改定位。$\r$\n$\r$\n请选择安装范围、快捷方式和安装位置。仅当具备相应权限时，向导才会显示所有用户选项。$\r$\n$\r$\n请使用独立空目录。向导不会覆盖旧版或自动启动应用。"
 !insertmacro MUI_PAGE_WELCOME
 
@@ -68,7 +68,7 @@ Var MenuCreated
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE CheckMenuPage
 !insertmacro MUI_PAGE_STARTMENU Application $StartMenuFolder
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_TITLE "v1.0.1 安装完成"
+!define MUI_FINISHPAGE_TITLE "v1.0.2 安装完成"
 !define MUI_FINISHPAGE_TEXT "北邮校园跑模拟器 已安装。可以使用所选快捷方式，或在安装目录中打开 北邮校园跑模拟器.exe。$\r$\n$\r$\n安装不会更改系统定位。有关个人数据和卸载须知，请参阅包内使用说明。"
 !insertmacro MUI_PAGE_FINISH
 !define MUI_UNCONFIRMPAGE_TEXT_TOP "请先停止模拟，确认系统定位已恢复，再退出模拟器。卸载不会更改设备门户或开发人员模式。$\r$\n$\r$\n本次将移除程序、已登记的快捷方式和卸载信息。"
@@ -180,7 +180,20 @@ Function ValidateDestination
         StrCpy $Invalid "安装路径需为本机子目录且不超过 140 个字符，以便完整写入运行库。"
         Return
     ${EndIf}
-    GetFullPathName $0 "$INSTDIR"
+    ; Resolve a local path even when the last directory does not exist yet.
+    ; NSIS GetFullPathName also requests the long name, which needs an existing path.
+    StrCpy $0 "$INSTDIR"
+    StrCpy $1 $0 2 1
+    StrCmp $1 ":\" +3
+    StrCpy $Invalid "请选择本机磁盘上的绝对路径。"
+    Return
+    System::Call 'kernel32::GetFullPathNameW(w r0, i ${NSIS_MAX_STRLEN}, w .r1, p 0)i.r2'
+    ${If} $2 < 4
+    ${OrIf} $2 >= ${NSIS_MAX_STRLEN}
+        StrCpy $Invalid "无法解析安装路径。"
+        Return
+    ${EndIf}
+    StrCpy $0 $1
     StrLen $1 $0
     ${If} $1 < 4
     ${OrIf} $1 > 140
@@ -518,6 +531,11 @@ Section "Uninstall"
     ${If} ${Errors}
         MessageBox MB_ICONEXCLAMATION|MB_OK "卸载程序仍被占用。已保留卸载登记，请关闭占用后再试。" /SD IDOK
         Abort
+    ${EndIf}
+    ; Only remove our own one-time post-restart command.
+    ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\RunOnce" "BUPTRunSimulator.ResumeSetup"
+    ${If} $0 == '"$INSTDIR\${LAUNCHER}" --resume-portal-setup'
+        DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\RunOnce" "BUPTRunSimulator.ResumeSetup"
     ${EndIf}
     !insertmacro RemoveRegistration
     Delete "$INSTDIR\${APPMARK}"

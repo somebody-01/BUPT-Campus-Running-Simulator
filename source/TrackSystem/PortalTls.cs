@@ -9,6 +9,7 @@ using System.Security;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using Microsoft.Win32;
 
 namespace TrackSystem;
 
@@ -153,7 +154,14 @@ internal static class PortalTls
 				try
 				{
 					byte[] boundDer = HttpCertificateBinding.FindPeer(origin, peer.RawData, HttpCertificateBinding.ReadRegistration);
-					return MatchBoundLeaf(peer, chain, boundDer, DateTime.UtcNow);
+					if (MatchBoundLeaf(peer, chain, boundDer, DateTime.UtcNow)) return true;
+					// Windows may restrict HTTP.sys queries for a standard user. Only accept
+					// the identical leaf in the machine's WDP store at the registered HTTPS port.
+					if (boundDer != null || !(Registry.GetValue(
+						@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\WebManagement\Service",
+						"HttpsPort", null) is int port) || port != origin.Port) return false;
+					byte[] local = HttpCertificateBinding.PortalLeaf(peer.Thumbprint);
+					return MatchBoundLeaf(peer, chain, local, DateTime.UtcNow);
 				}
 				catch (CryptographicException)
 				{

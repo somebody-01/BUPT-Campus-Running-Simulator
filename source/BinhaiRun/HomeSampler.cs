@@ -145,7 +145,7 @@ internal sealed class HomeSampler : IDisposable
 			if (session == active)
 			{
 				session = null;
-				SetStatus("采样已停止。" + ex3.GetBaseException().Message);
+				SetStatus("已停止刷新。" + ex3.GetBaseException().Message);
 			}
 		}
 		finally
@@ -212,7 +212,7 @@ internal sealed class HomeSampler : IDisposable
 				waitingForPosition.TrySetCanceled();
 				waitingForPosition = null;
 			}
-			SetStatus("采样已停止 · 已发送 " + ClickCount + " 次刷新");
+			SetStatus("已停止刷新 · 共刷新 " + ClickCount + " 次刷新");
 		}
 	}
 

@@ -16,8 +16,12 @@ ShowUninstDetails show
 !include "FileFunc.nsh"
 !include "Sections.nsh"
 !define PRODUCT "北邮校园跑模拟器"
-!define VER "v1.0.2"
-!define RELEASE "2026-12-21"
+!define VER "v1.0.3"
+!define FROM_VER "v1.0.2"
+!define MARK_SECTION "LocalApps"
+!define MARK_ID "LocalApps.BUPTRunSimulator.1"
+!define UPGRADE_NOTE "请先停止模拟并退出程序。升级将保留个人设置、桌面和开始菜单快捷方式。"
+!define RELEASE "2026-12-22"
 !define KEY "Software\LocalApps\BUPTRunSimulator"
 !define ARP "Software\Microsoft\Windows\CurrentVersion\Uninstall\LocalApps.BUPTRunSimulator"
 !define LAUNCHER "北邮校园跑模拟器.exe"
@@ -33,11 +37,11 @@ ShowUninstDetails show
 Name "${PRODUCT} ${VER}"
 OutFile "${OUTPUT_INSTALLER_FILE}"
 BrandingText "Windows x64   /   ${VER}   /   ${RELEASE}"
-VIProductVersion "1.0.2.0"
+VIProductVersion "1.0.3.0"
 VIAddVersionKey "ProductName" "${PRODUCT}"
 VIAddVersionKey "FileDescription" "${PRODUCT} 安装程序 · ${VER}"
 VIAddVersionKey "ProductVersion" "${VER}"
-VIAddVersionKey "FileVersion" "1.0.2.0"
+VIAddVersionKey "FileVersion" "1.0.3.0"
 VIAddVersionKey "LegalCopyright" "北邮校园跑模拟器 · 本地打包"
 Var StartMenuFolder
 Var DeskChosen
@@ -51,25 +55,34 @@ Var Problems
 Var Busy
 Var FolderCreated
 Var MenuCreated
+!include "nsDialogs.nsh"
 !define MUI_ABORTWARNING
 !define MUI_UNABORTWARNING
 !define MUI_ICON "${APPICON}"
-!define MUI_WELCOMEPAGE_TITLE "安装 北邮校园跑模拟器 v1.0.2"
-!define MUI_WELCOMEPAGE_TEXT "安装仅复制应用文件并创建所选快捷方式，不会开启开发人员模式、设备门户或更改定位。$\r$\n$\r$\n请选择安装范围、快捷方式和安装位置。仅当具备相应权限时，向导才会显示所有用户选项。$\r$\n$\r$\n请使用独立空目录。向导不会覆盖旧版或自动启动应用。"
+!define MUI_WELCOMEPAGE_TITLE "安装 北邮校园跑模拟器 v1.0.3"
+!define MUI_WELCOMEPAGE_TEXT "安装仅复制应用文件并创建所选快捷方式，不会开启开发人员模式、设备门户或更改定位。$\r$\n$\r$\n请选择安装范围、快捷方式和安装位置。仅当具备相应权限时，向导才会显示所有用户选项。$\r$\n$\r$\n请使用独立空目录。安装完成后不会自动启动应用。"
+!define MUI_PAGE_CUSTOMFUNCTION_PRE FreshInstallPage
 !insertmacro MUI_PAGE_WELCOME
 
+Page custom ShowUpgrade ConfirmUpgrade
+!define MUI_PAGE_CUSTOMFUNCTION_PRE FreshInstallPage
 !insertmacro MULTIUSER_PAGE_INSTALLMODE
 !define MUI_COMPONENTSPAGE_TEXT_TOP "主程序为必选项。可以取消桌面快捷方式，稍后还可选择开始菜单位置。"
+!define MUI_PAGE_CUSTOMFUNCTION_PRE FreshInstallPage
 !insertmacro MUI_PAGE_COMPONENTS
 !define MUI_DIRECTORYPAGE_TEXT_TOP "请选择独立的空文件夹。不会覆盖已有程序、下载或用户数据。"
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE CheckDirectoryPage
+!define MUI_PAGE_CUSTOMFUNCTION_PRE FreshInstallPage
 !insertmacro MUI_PAGE_DIRECTORY
 !define MUI_STARTMENUPAGE_DEFAULTFOLDER "${PRODUCT}"
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE CheckMenuPage
+!define MUI_PAGE_CUSTOMFUNCTION_PRE FreshInstallPage
 !insertmacro MUI_PAGE_STARTMENU Application $StartMenuFolder
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW UpgradeProgress
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_TITLE "v1.0.2 安装完成"
+!define MUI_FINISHPAGE_TITLE "v1.0.3 安装完成"
 !define MUI_FINISHPAGE_TEXT "北邮校园跑模拟器 已安装。可以使用所选快捷方式，或在安装目录中打开 北邮校园跑模拟器.exe。$\r$\n$\r$\n安装不会更改系统定位。有关个人数据和卸载须知，请参阅包内使用说明。"
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW UpgradeComplete
 !insertmacro MUI_PAGE_FINISH
 !define MUI_UNCONFIRMPAGE_TEXT_TOP "请先停止模拟，确认系统定位已恢复，再退出模拟器。卸载不会更改设备门户或开发人员模式。$\r$\n$\r$\n本次将移除程序、已登记的快捷方式和卸载信息。"
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -77,6 +90,7 @@ Var MenuCreated
 !define MUI_FINISHPAGE_TEXT "已移除 北邮校园跑模拟器 的程序文件和安装登记。个人数据已保留。"
 !insertmacro MUI_UNPAGE_FINISH
 !insertmacro MUI_LANGUAGE "SimpChinese"
+!include "${__FILEDIR__}\upgrade.nsh"
 
 ; Both the directory UI and the execution path call the same checks.
 ; No stock registry key is read for removal, and no previous uninstaller is run.
@@ -88,23 +102,19 @@ Function .onInit
     SetRegView 64
     SetShellVarContext current
     StrCpy $LocalBase "$LOCALAPPDATA"
+    Call DetectRegistration
+    ${If} $DetectedScope != ""
+    ${AndIf} ${Silent}
+        SetErrorLevel 11
+        Abort
+    ${EndIf}
     !insertmacro MULTIUSER_INIT
     StrCpy $StartMenuFolder "${PRODUCT}"
     StrCpy $Staged 0
     StrCpy $DeskChosen 0
     StrCpy $MenuChosen 0
     StrCpy $MenuCreated 0
-    ReadRegStr $0 HKCU "${ARP}" "InstallLocation"
-    ReadRegStr $1 HKLM "${ARP}" "InstallLocation"
-    ReadRegStr $2 HKCU "${KEY}" "InstallDir"
-    ReadRegStr $3 HKLM "${KEY}" "InstallDir"
-    ${If} $0 != ""
-    ${OrIf} $1 != ""
-    ${OrIf} $2 != ""
-    ${OrIf} $3 != ""
-        MessageBox MB_ICONEXCLAMATION|MB_OK "已通过此向导安装 北邮校园跑模拟器。若需再次安装或更换目录，请先在 Windows 设置中卸载这一版。" /SD IDOK
-        Abort
-    ${EndIf}
+    Call SelectUpgrade
 FunctionEnd
 
 !macro MakePathCheck P
@@ -172,7 +182,7 @@ FunctionEnd
 !insertmacro MakePathCheck ""
 !insertmacro MakePathCheck "un."
 
-Function ValidateDestination
+Function ValidateInstallPath
     StrCpy $Invalid ""
     StrLen $0 $INSTDIR
     ${If} $0 < 4
@@ -212,16 +222,6 @@ Function ValidateDestination
         StrCpy $Invalid "请选择本机固定磁盘上的独立目录。"
         Return
     ${EndIf}
-    System::Call 'kernel32::GetFileAttributesW(w r0)i.r1'
-    StrCpy $FolderCreated 1
-    ${If} $1 != -1
-        StrCpy $FolderCreated 0
-        System::Call 'shlwapi::PathIsDirectoryEmptyW(w r0)i.r1'
-        ${If} $1 == 0
-            StrCpy $Invalid "目标文件夹不为空。为保护已有程序和文件，请另选空目录。"
-            Return
-        ${EndIf}
-    ${EndIf}
     StrCpy $0 $INSTDIR
     ancestor:
     StrLen $1 $0
@@ -230,12 +230,19 @@ Function ValidateDestination
     ${EndIf}
     ${If} $0 == "$WINDIR"
     ${OrIf} $0 == "$LocalBase\Programs\BUPTRunSimulator-2026-12-02"
-    ${OrIf} ${FileExists} "$0\${LAUNCHER}"
-    ${OrIf} ${FileExists} "$0\Uninstall.exe"
-    ${OrIf} ${FileExists} "$0\${APPMARK}"
     ${OrIf} $0 == "$LocalBase\BinhaiRun"
         StrCpy $Invalid "此位置属于系统、其他应用或用户数据。请另选独立文件夹。"
         Return
+    ${EndIf}
+    ; Only an authenticated upgrade may have program files at the target itself.
+    ${If} $DetectedScope == ""
+    ${OrIf} $0 != $INSTDIR
+        ${If} ${FileExists} "$0\${LAUNCHER}"
+        ${OrIf} ${FileExists} "$0\Uninstall.exe"
+        ${OrIf} ${FileExists} "$0\${APPMARK}"
+            StrCpy $Invalid "此位置属于已有应用。请另选独立文件夹。"
+            Return
+        ${EndIf}
     ${EndIf}
     ${If} $MultiUser.InstallMode == "CurrentUser"
         ${If} $0 == "$PROGRAMFILES64"
@@ -254,6 +261,22 @@ Function ValidateDestination
     StrCpy $0 $1
     Goto ancestor
     end:
+FunctionEnd
+Function ValidateDestination
+    Call ValidateInstallPath
+    StrCmp $Invalid "" +2
+    Return
+    StrCpy $0 "$INSTDIR"
+    System::Call 'kernel32::GetFileAttributesW(w r0)i.r1'
+    StrCpy $FolderCreated 1
+    ${If} $1 != -1
+        StrCpy $FolderCreated 0
+        System::Call 'shlwapi::PathIsDirectoryEmptyW(w r0)i.r1'
+        ${If} $1 == 0
+            StrCpy $Invalid "目标文件夹不为空。为保护已有程序和文件，请另选空目录。"
+            Return
+        ${EndIf}
+    ${EndIf}
 FunctionEnd
 Function CheckDirectoryPage
     Call ValidateDestination
@@ -290,6 +313,16 @@ FunctionEnd
 !macroend
 
 Section -Validate
+    Call DetectRegistration
+    ${If} $DetectedScope != $UpgradeScope
+        MessageBox MB_ICONSTOP|MB_OK "安装登记已改变，请退出向导并重新运行安装包。" /SD IDOK
+        SetErrorLevel 11
+        Abort "安装登记已改变。"
+    ${EndIf}
+    ${If} $UpgradeScope != ""
+        Call PrepareUpgrade
+        Return
+    ${EndIf}
     Call CheckDirectoryPage
     Call CheckMenuPage
     StrCpy $0 $StartMenuFolder 1
@@ -307,9 +340,9 @@ Section -Validate
     StrCpy $OwnRoot $FolderCreated
     Call CheckDirectoryPage
     ClearErrors
-    WriteINIStr "$INSTDIR\${APPMARK}" "LocalApps" "Identity" "LocalApps.BUPTRunSimulator.1"
-    WriteINIStr "$INSTDIR\${APPMARK}" "LocalApps" "Scope" "$MultiUser.InstallMode"
-    WriteINIStr "$INSTDIR\${APPMARK}" "LocalApps" "CreatedRoot" "$OwnRoot"
+    WriteINIStr "$INSTDIR\${APPMARK}" "${MARK_SECTION}" "Identity" "${MARK_ID}"
+    WriteINIStr "$INSTDIR\${APPMARK}" "${MARK_SECTION}" "Scope" "$MultiUser.InstallMode"
+    WriteINIStr "$INSTDIR\${APPMARK}" "${MARK_SECTION}" "CreatedRoot" "$OwnRoot"
     IfErrors 0 +2
     Abort "不能写入安装目录。请选用可写的空文件夹。"
     StrCpy $Staged 1
@@ -331,6 +364,9 @@ Section "北邮校园跑模拟器 主程序" Core
     Abort "创建卸载程序失败。"
 SectionEnd
 Section "桌面快捷方式" Desktop
+    ${If} $UpgradeScope != ""
+        Return
+    ${EndIf}
     ${IfNot} ${FileExists} "$DESKTOP\${PRODUCT}.lnk"
         SetOutPath "$INSTDIR"
         ClearErrors
@@ -344,6 +380,10 @@ Section "桌面快捷方式" Desktop
     ${EndIf}
 SectionEnd
 Section -Finalize
+    ${If} $UpgradeScope != ""
+        Call RunUpgrade
+        Return
+    ${EndIf}
     SetOutPath "$INSTDIR"
     !insertmacro MUI_STARTMENU_WRITE_BEGIN Application
         ${IfNot} ${FileExists} "$SMPROGRAMS\$StartMenuFolder\*.*"
@@ -445,6 +485,10 @@ FunctionEnd
     ${EndIf}
 !macroend
 Function .onInstFailed
+    ${If} $UpgradeScope != ""
+        Call CleanUpgrade
+        Return
+    ${EndIf}
     ${If} $Staged == 1
         Call CheckTree
         ${If} $Invalid == ""
@@ -458,17 +502,23 @@ FunctionEnd
 Function un.onInit
     SetRegView 64
     !insertmacro MULTIUSER_UNINIT
-    ReadINIStr $0 "$INSTDIR\${APPMARK}" "LocalApps" "Identity"
-    StrCmp $0 "LocalApps.BUPTRunSimulator.1" 0 bad
-    ReadINIStr $0 "$INSTDIR\${APPMARK}" "LocalApps" "Scope"
-    ${If} $0 == "AllUsers"
+    ReadINIStr $0 "$INSTDIR\${APPMARK}" "${MARK_SECTION}" "Identity"
+    StrCmpS $0 "${MARK_ID}" 0 bad
+    ReadINIStr $0 "$INSTDIR\${APPMARK}" "${MARK_SECTION}" "Scope"
+    ${If} $0 S== "AllUsers"
+        ${If} $MultiUser.Parameters ${Contains} "/CurrentUser"
+            Goto bad
+        ${EndIf}
         ${If} $MultiUser.Privileges != "Admin"
         ${AndIf} $MultiUser.Privileges != "Power"
             MessageBox MB_OK|MB_ICONSTOP "请用管理员权限卸载所有用户版本。" /SD IDOK
             Abort
         ${EndIf}
         Call un.MultiUser.InstallMode.AllUsers
-    ${ElseIf} $0 == "CurrentUser"
+    ${ElseIf} $0 S== "CurrentUser"
+        ${If} $MultiUser.Parameters ${Contains} "/AllUsers"
+            Goto bad
+        ${EndIf}
         Call un.MultiUser.InstallMode.CurrentUser
     ${Else}
         Goto bad
@@ -477,7 +527,7 @@ Function un.onInit
     ReadRegStr $1 SHCTX "${ARP}" "InstallLocation"
     StrCmp $0 "$INSTDIR" 0 bad
     StrCmp $1 "$INSTDIR" 0 bad
-    ReadINIStr $OwnRoot "$INSTDIR\${APPMARK}" "LocalApps" "CreatedRoot"
+    ReadINIStr $OwnRoot "$INSTDIR\${APPMARK}" "${MARK_SECTION}" "CreatedRoot"
     ReadRegStr $DeskChosen SHCTX "${KEY}" "HasDesktop"
     ReadRegStr $MenuChosen SHCTX "${KEY}" "HasMenu"
     ReadRegStr $MenuCreated SHCTX "${KEY}" "MenuCreated"

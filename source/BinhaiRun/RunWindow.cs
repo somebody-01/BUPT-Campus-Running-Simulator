@@ -117,6 +117,8 @@ internal sealed class RunWindow : Form
 
 	private Task<bool> pendingStop;
 
+	private bool externalOverride;
+
 	private bool closing;
 
 	private bool allowClose;
@@ -177,7 +179,14 @@ internal sealed class RunWindow : Form
 		SuspendLayout();
 		Text = "北邮校园跑模拟器  v" + typeof(RunWindow).Assembly.GetName().Version.ToString(3);
 		base.ClientSize = new Size(996, 650);
-		MinimumSize = new Size(856, 608);
+		var work = Screen.FromPoint(Cursor.Position).WorkingArea;
+		MinimumSize = new Size(Math.Min(856, work.Width), Math.Min(608, work.Height));
+		Shown += delegate {
+			var bounds = Screen.FromControl(this).WorkingArea;
+			MinimumSize = new Size(Math.Min(MinimumSize.Width, bounds.Width), Math.Min(MinimumSize.Height, bounds.Height));
+			Size = new Size(Math.Min(Width, bounds.Width), Math.Min(Height, bounds.Height));
+			if (!bounds.Contains(Bounds)) Location = new Point(Math.Max(bounds.X, Math.Min(Left, bounds.Right - Width)), Math.Max(bounds.Y, Math.Min(Top, bounds.Bottom - Height)));
+		};
 		base.StartPosition = FormStartPosition.CenterScreen;
 		BackColor = Color.White;
 		Font = Face(9.5f, bold: false);
@@ -283,8 +292,7 @@ internal sealed class RunWindow : Form
 		stop.Enabled = false;
 		start.Click += async delegate
 		{
-			if (options.Enabled && (options.SavedSecretUnreadable ||
-				(!string.IsNullOrEmpty(options.User) && string.IsNullOrEmpty(options.Password))))
+			if (options.NeedsLogin)
 			{
 				OpenQuickSetup(false);
 				return;
@@ -311,12 +319,7 @@ internal sealed class RunWindow : Form
 		advanced.Width = 120;
 		setup.Click += delegate { OpenQuickSetup(false); };
 		setup.EnabledChanged += delegate { advanced.Enabled = setup.Enabled; };
-		advanced.Click += delegate
-		{
-			using var dialog = new PortalDialog(options);
-			bool saved = dialog.ShowDialog(this) == DialogResult.OK;
-			ShowConfiguration(saved ? "已应用高级设置。" + SettingsSummary() : "");
-		};
+		advanced.Click += delegate { OpenQuickSetup(false, true); };
 		flowLayoutPanel2.Controls.AddRange(new Control[] { setup, advanced });
 		coords = Line("", 9f, bold: false, Muted, 28);
 		systemStatus = Line("", 10f, bold: true, Ink, 25);
@@ -377,7 +380,7 @@ internal sealed class RunWindow : Form
 		{
 			base.Shown += delegate
 			{
-				BeginInvoke(new Action(() => { if (!IsDisposed && setup.Enabled) OpenQuickSetup(true); }));
+				BeginInvoke(new Action(() => { if (!IsDisposed && !Disposing && IsHandleCreated && setup.Enabled) OpenQuickSetup(true); }));
 			};
 		}
 		else if (startup != null)
@@ -444,10 +447,10 @@ internal sealed class RunWindow : Form
 		map.Invalidate();
 	}
 
-	private void OpenQuickSetup(bool resumed)
+	private void OpenQuickSetup(bool resumed, bool advancedMode = false)
 	{
-		if (!setup.Enabled || closing || portal != null || startingFeed != null || feed != null) return;
-		using var wizard = new PortalSetupDialog(options, resumed);
+		if (!setup.Enabled || !Enabled || IsDisposed || Disposing || closing || portal != null || startingFeed != null || feed != null) return;
+		using var wizard = new PortalSetupDialog(options, resumed, advancedMode);
 		bool saved = wizard.ShowDialog(this) == DialogResult.OK;
 		ShowConfiguration(saved ? wizard.Summary : "");
 	}
@@ -457,8 +460,7 @@ internal sealed class RunWindow : Form
 		phase = Phase.Ready;
 		UpdateView();
 		previousRun.Visible = previousRun.Text.Length != 0;
-		bool needsLogin = options.Enabled && (options.SavedSecretUnreadable ||
-			(!string.IsNullOrEmpty(options.User) && string.IsNullOrEmpty(options.Password)));
+		bool needsLogin = options.NeedsLogin;
 		start.Text = needsLogin ? "先登录门户" : (options.Enabled ? "开始模拟" : "只看路线");
 		stop.Text = options.Enabled ? EndAction : "停止预览";
 		bool needsSetup = !options.Enabled || needsLogin;
@@ -468,19 +470,24 @@ internal sealed class RunWindow : Form
 		start.ForeColor = needsSetup ? Ink : Color.White;
 		verification.Visible = true;
 		verification.ForeColor = Muted;
-		verification.Text = message.Length == 0 ? SettingsSummary() : message;
+		verification.Text = string.IsNullOrEmpty(message) ? SettingsSummary() : message;
+		sample.Visible = options.Enabled && !needsLogin;
 		sampleResult.ForeColor = Muted;
-		sampleResult.Text = !options.Enabled ? "预览只在本机输出轨迹，不会更改 Windows 定位。" :
+		sampleResult.Text = needsLogin ? "登录后可开始模拟。只想预览时，点“高级设置”里的“只看路线”。" :
+			!options.Enabled ? "预览只在本机输出轨迹，不会更改 Windows 定位。" :
 			"先点“开始模拟”。小程序开始计时后，再点上面的按钮。";
 	}
 
 	private string SettingsSummary()
 	{
-		if (!options.Enabled) return "第一次用？点“一键配置”连接 Windows。只想看看跑道，也可以直接预览。";
-		if (options.SavedSecretUnreadable) return "无法读取已保存的密码。点“一键配置”重新登录。";
-		if (options.User.Length != 0 && options.Password.Length == 0)
-			return "设备门户已配置。点“先登录门户”，输入本次密码。";
-		return "已启用设备门户 · " + options.Address + "。点“开始模拟”后才会更改 Windows 定位。";
+		if (!options.Enabled)
+			return "只看路线时，不会更改 Windows 定位。要发送位置，请点“一键配置”。";
+		if (options.SavedSecretUnreadable)
+			return "登录信息需要更新。请点“先登录门户”重新核对本机地址并登录。";
+		if (options.NeedsLogin)
+			return "请点“先登录门户”确认当前地址并登录。保存后再点“开始模拟”。";
+		string mode = options.ManualAddress ? "手动地址" : "自动检测";
+		return mode + "  " + options.Address + "。点“开始模拟”后才会发送位置。";
 	}
 
 	private async Task StartRun()
@@ -497,13 +504,20 @@ internal sealed class RunWindow : Form
 		previousRun.Visible = previousRun.Text.Length != 0;
 		verification.Visible = true;
 		start.Text = options.Enabled ? "开始模拟" : "只看路线";
+		externalOverride = false;
 		phase = Phase.Connecting;
 		lastPortalReadbackUtc = DateTime.MinValue;
 		UpdateView();
+		bool previewWithoutFeed = false;
 		NmeaFeed server = new NmeaFeed();
 		try
 		{
 			server.Start();
+		}
+		catch (System.Net.Sockets.SocketException) when (!options.Enabled)
+		{
+			// A local NMEA client is optional for a visual preview.
+			previewWithoutFeed = true;
 		}
 		catch (Exception ex)
 		{
@@ -527,7 +541,7 @@ internal sealed class RunWindow : Form
 			Exception startError = null;
 			try
 			{
-				portal = new PortalSession(options.Address, options.User, options.Password, options.CertificatePath, options.PeerSha256);
+				portal = new PortalSession(options.Address, options.User, options.Password, expectedPeer: options.PeerSha256);
 				TrackFix first = lapFixes[0];
 				await portal.StartAsync(first.Latitude, first.Longitude, CancellationToken.None);
 				lastPortalReadbackUtc = DateTime.UtcNow;
@@ -546,7 +560,7 @@ internal sealed class RunWindow : Form
 				verification.ForeColor = Color.FromArgb(145, 75, 24);
 				verification.Text = portal?.SavedPeerChanged == true
 					? "设备门户证书已变化。请点“一键配置”重新核对并登录。"
-					: "门户连接失败，请点“一键配置”检查。" + startError.GetBaseException().Message;
+					: "门户连接失败，请点“一键配置”检查。" + startError.Message;
 				bool ok = await ReleasePortal();
 				stop.Enabled = !ok;
 				start.Enabled = ok;
@@ -564,20 +578,23 @@ internal sealed class RunWindow : Form
 		startingFeed = null;
 		phase = Phase.Running;
 		samplingRequested = false;
-		sampleResult.Text = options.Enabled ? "等小程序定位到操场，点“开始乐跑”。计时开始后再回到这里。" : "正在预览路线，只输出本机 NMEA 数据。";
+		sampleResult.Text = options.Enabled ? "等小程序定位到操场，点“开始乐跑”。计时开始后再回到这里。" : previewWithoutFeed ? "正在预览路线。本机 GPS 输出端口不可用，仅显示地图。" : "正在预览路线，只输出本机 NMEA 数据。";
 		sampleResult.ForeColor = Muted;
 		verification.ForeColor = Muted;
 		verification.Text = (options.Enabled ? ("起点已确认，正在向 " + options.Address + " 发送轨迹。") : "正在预览，未向 Windows 发送位置。连接前先点“停止预览”。");
 		start.Enabled = false;
 		stop.Enabled = true;
-		sample.Enabled = true;
+		sample.Enabled = options.Enabled;
 		map.HasStarted = true;
 		history.Clear();
 		anchor = DateTime.UtcNow;
 		clock.Restart();
 		Publish(lapFixes[0]);
-		windowsConnection = new WindowsConnection(Nearest);
-		windowsConnection.Start();
+		if (options.Enabled)
+		{
+			windowsConnection = new WindowsConnection(Nearest);
+			windowsConnection.Start();
+		}
 		UpdateView();
 	}
 
@@ -585,10 +602,6 @@ internal sealed class RunWindow : Form
 	{
 		DateTime dateTime = anchor.AddSeconds(fix.Seconds);
 		feed.Publish(fix, dateTime);
-		if (portal == null)
-		{
-			sampler.PositionReady((long)fix.Seconds);
-		}
 		history.Add(new ReferenceFix(fix.Latitude, fix.Longitude, new DateTimeOffset(dateTime)));
 		if (history.Count > 50)
 		{
@@ -701,6 +714,7 @@ internal sealed class RunWindow : Form
 			{
 			}
 			await portal.StopAsync();
+			externalOverride = portal.ExternalOverride;
 			portal.Dispose();
 			portal = null;
 			return true;
@@ -709,7 +723,7 @@ internal sealed class RunWindow : Form
 		{
 			verification.ForeColor = Color.FromArgb(145, 75, 24);
 			verification.Visible = true;
-			verification.Text = "未确认恢复系统定位。可重试或在门户 Location 关闭 Override。" + ex2.GetBaseException().Message;
+			verification.Text = "未确认恢复系统定位。请点“重试恢复”，或在 " + options.Address + " 的 Location 页检查 Override。" + ex2.Message;
 			stop.Text = "重试恢复";
 			return false;
 		}
@@ -755,11 +769,12 @@ internal sealed class RunWindow : Form
 		{
 			verification.Visible = options.Enabled;
 			verification.ForeColor = Teal;
-			verification.Text = "本轮模拟已结束，已停止发送位置。";
+			verification.Text = externalOverride ? "坐标已由其他会话更改。本轮已停止，保留其他会话的定位覆盖。" :
+				options.Enabled ? "已停止发送，已确认本轮定位覆盖结束。" : "预览已结束。";
 		}
 		if (!samplingRequested)
 		{
-			sampleResult.Text = "本轮没有刷新小程序。";
+			sampleResult.Text = options.Enabled ? "本轮没有刷新小程序。" : "已停止预览，未更改 Windows 定位。";
 		}
 		return ok;
 	}
@@ -804,7 +819,7 @@ internal sealed class RunWindow : Form
 
 	private void ToggleSampling()
 	{
-		if (feed == null || closing)
+		if (!options.Enabled || feed == null || portal == null || closing)
 		{
 			return;
 		}
@@ -842,7 +857,8 @@ internal sealed class RunWindow : Form
 		string text;
 		if (!options.Enabled)
 		{
-			text = "未启用";
+			systemStatus.Text = phase == Phase.Running ? "正在预览路线" : "只看路线";
+			text = "未连接，预览不会改变系统定位";
 		}
 		else
 		{
@@ -878,10 +894,10 @@ internal sealed class RunWindow : Form
 				text = "发送中断，本轮已停止";
 				break;
 			case Phase.Stopped:
-				text = "已停止发送";
+				text = externalOverride ? "其他会话仍在使用，已保留其定位覆盖" : "已停止发送";
 				break;
 			default:
-				text = "待连接";
+				text = options.NeedsLogin ? "等待登录" : "已配置，开始模拟时连接";
 				break;
 			}
 		}

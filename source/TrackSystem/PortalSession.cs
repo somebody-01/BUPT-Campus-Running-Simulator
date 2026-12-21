@@ -9,6 +9,7 @@ using System.Net.Http.Headers;
 using System.Net.Security;
 using System.Runtime.ExceptionServices;
 using System.Security.Authentication;
+using System.ServiceProcess;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Threading;
@@ -53,148 +54,222 @@ internal sealed class PortalSession : IDisposable
 
 	private const string PositionPath = "ext/location/position";
 
+
 	private readonly Uri origin;
-
-	private readonly PortalCertificatePin certificatePin;
 	private readonly string expectedPeer;
+	private string connectionPeer;
+	private bool validationFailed;
+	private bool loggedIn;
+	private bool credentialsRejected;
 	internal bool SavedPeerChanged { get; private set; }
-
+	internal bool ExternalOverride { get; private set; }
 	private byte[] verifiedServerCertificate;
-
 	private readonly AuthenticationHeaderValue authorization;
-
 	private HttpClient client;
-
 	private CookieContainer cookies;
-
 	private readonly SemaphoreSlim gate = new SemaphoreSlim(1);
-
 	private readonly JavaScriptSerializer json = new JavaScriptSerializer();
-
 	private bool ownsOverride;
-
+	private bool awaitingEnableConfirmation;
 	private Point last;
-
 	private Point pending;
-
 	private string writePath;
-
 	internal bool CollectCertificateReport { private get; set; }
-
 	internal string CertificateReport { get; private set; }
-
 	public int ReconnectCount { get; private set; }
 
-	public static Uri LocalAddress(string origin)
+	public static Uri LocalAddress(string value)
 	{
-		if (!Uri.TryCreate(origin, UriKind.Absolute, out var result) || (result.Scheme != Uri.UriSchemeHttp && result.Scheme != Uri.UriSchemeHttps) || !result.IsLoopback || result.UserInfo != "" || result.Query != "" || result.Fragment != "" || result.AbsolutePath != "/")
-		{
-			throw new ArgumentException("请输入设备门户显示的本机网址和端口，例如 https://localhost:50043 。");
-		}
-		if (!result.DnsSafeHost.Equals("localhost", StringComparison.OrdinalIgnoreCase) && (!IPAddress.TryParse(result.DnsSafeHost, out var address) || !IPAddress.IsLoopback(address)))
-		{
-			throw new ArgumentException("设备门户地址须为本机回环地址。");
-		}
-		return result;
+		if (string.IsNullOrEmpty(value) || !value.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+			throw new ArgumentException("请先在配置窗口核对本机 HTTPS 地址。");
+		// ResolveWithPorts performs lexical validation. Never reinterpret an already selected endpoint.
+		string canonical = BinhaiRun.PortalEndpoint.ResolveWithPorts(true, value, 0, 0);
+		return new Uri(canonical, UriKind.Absolute);
 	}
 
-	public PortalSession(string origin, string user, string password)
-		: this(origin, user, password, "")
+	public PortalSession(string origin, string user, string password, string certificatePath = "", string expectedPeer = "")
 	{
-	}
-
-	public PortalSession(string origin, string user, string password, string certificatePath, string expectedPeer = "")
-	{
-		Uri uri = LocalAddress(origin);
-		bool flag = !string.IsNullOrEmpty(user);
-		if (!flag && !string.IsNullOrEmpty(password))
-		{
-			throw new ArgumentException("请同时填写设备门户用户名。");
-		}
-		if (flag && (uri.Scheme != Uri.UriSchemeHttps || user.Contains(":")))
-		{
-			throw new ArgumentException("使用门户凭据时须填写 HTTPS 网址，且用户名中不能包含冒号。");
-		}
-		this.origin = uri;
+		this.origin = LocalAddress(origin);
+		if (!string.IsNullOrEmpty(certificatePath))
+			throw new ArgumentException("请重新打开配置，自动核对当前设备门户的证书。");
+		if (string.IsNullOrEmpty(user) != string.IsNullOrEmpty(password) ||
+			(!string.IsNullOrEmpty(user) && (user.Contains(":") || user.Any(char.IsControl))))
+			throw new ArgumentException("请同时填写门户用户名和密码，用户名不能包含冒号。");
 		this.expectedPeer = expectedPeer ?? "";
-		if (this.expectedPeer.Length != 0 && uri.Scheme != Uri.UriSchemeHttps)
-			throw new ArgumentException("记住的密码只能用于原来的本机 HTTPS 地址。");
-		if (!string.IsNullOrWhiteSpace(certificatePath))
-		{
-			if (uri.Scheme != Uri.UriSchemeHttps)
-			{
-				throw new ArgumentException("指定证书时请使用本机 HTTPS 地址。");
-			}
-			certificatePin = PortalTls.LoadPin(certificatePath);
-		}
-		if (flag)
-		{
-			authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(user + ":" + (password ?? ""))));
-		}
+		if (this.expectedPeer.Length != 0 && (this.expectedPeer.Length != 64 || !this.expectedPeer.All(Uri.IsHexDigit)))
+			throw new ArgumentException("已保存的证书信息无效，请重新登录。");
+		connectionPeer = this.expectedPeer;
+		if (!string.IsNullOrEmpty(user))
+			authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(user + ":" + password)));
 		client = CreateClient();
+	}
+
+	private bool ValidateServer(HttpRequestMessage request, X509Certificate2 cert, X509Chain chain, SslPolicyErrors errors)
+	{
+		bool valid = cert != null && PortalTls.Validate(origin, request, cert, chain, errors);
+		string actual = valid ? PortalTls.Fingerprint(cert.RawData) : "";
+		if (valid && connectionPeer.Length > 0 && !string.Equals(connectionPeer, actual, StringComparison.OrdinalIgnoreCase))
+		{
+			valid = false;
+			SavedPeerChanged = true;
+			CertificateReport = "设备门户证书已变化。请重新核对地址并输入密码。";
+		}
+		if (!valid)
+		{
+			validationFailed = true;
+			verifiedServerCertificate = null;
+			if (!SavedPeerChanged)
+			{
+				string reason = cert == null ? "门户没有提供证书。" :
+					(errors & SslPolicyErrors.RemoteCertificateNameMismatch) != 0 ? "证书与当前本机地址不匹配。" :
+					cert.NotAfter.ToUniversalTime() < DateTime.UtcNow || cert.NotBefore.ToUniversalTime() > DateTime.UtcNow
+						? "证书不在有效期内，请核对系统时间。" : "证书与 Windows 登记的门户信息不匹配。";
+				CertificateReport = reason + " 请检查设备门户和端口，再点“重新检测”。";
+			}
+			return false;
+		}
+		connectionPeer = actual;
+		verifiedServerCertificate = cert.RawData;
+		if (CollectCertificateReport)
+			CertificateReport = (errors == SslPolicyErrors.None ? "Windows 信任链核对通过" : "本机门户证书和端口核对通过")
+				+ Environment.NewLine + PortalTls.DescribeCertificate(cert);
+		return true;
 	}
 
 	private HttpClient CreateClient()
 	{
+		loggedIn = false;
 		cookies = new CookieContainer();
-		HttpClientHandler httpClientHandler = new HttpClientHandler();
-		httpClientHandler.AllowAutoRedirect = false;
-		httpClientHandler.UseProxy = false;
-		httpClientHandler.UseCookies = true;
-		httpClientHandler.CookieContainer = cookies;
-		httpClientHandler.SslProtocols = SslProtocols.None;
-		HttpClientHandler httpClientHandler2 = httpClientHandler;
-		if (origin.Scheme == Uri.UriSchemeHttps)
+		var handler = new HttpClientHandler {
+			AllowAutoRedirect = false, UseProxy = false, UseDefaultCredentials = false, UseCookies = true,
+			CookieContainer = cookies, SslProtocols = SslProtocols.None, ServerCertificateCustomValidationCallback = ValidateServer
+		};
+		var http = new HttpClient(handler) { BaseAddress = origin, Timeout = TimeSpan.FromSeconds(5), MaxResponseContentBufferSize = 65536 };
+		http.DefaultRequestHeaders.TryAddWithoutValidation("Origin", origin.GetLeftPart(UriPartial.Authority));
+		// Never attach Basic credentials until an anonymous probe has authenticated the TLS peer.
+		return http;
+	}
+
+	internal static bool MatchesLocalRedirect(Uri original, Uri target, string absolutePath)
+	{
+		if (original == null || target == null || !original.IsAbsoluteUri || !target.IsAbsoluteUri) return false;
+		return original.IsLoopback && original.Scheme == Uri.UriSchemeHttps && target.Scheme == Uri.UriSchemeHttps
+			&& original.Port == target.Port && target.IsLoopback
+			&& string.Equals(original.DnsSafeHost, target.DnsSafeHost, StringComparison.OrdinalIgnoreCase)
+			&& target.UserInfo.Length == 0 && target.Query.Length == 0 && target.Fragment.Length == 0
+			&& string.Equals(target.AbsolutePath, absolutePath, StringComparison.OrdinalIgnoreCase);
+	}
+
+	private static bool Temporary(int code) => code == 408 || code == 429 || code == 502 || code == 503 || code == 504;
+
+	private async Task ProbeOnceAsync(CancellationToken token)
+	{
+		using var first = await client.GetAsync(origin, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+		if (verifiedServerCertificate == null) throw new AuthenticationException("未取得可信的门户证书。");
+		if ((int)first.StatusCode == 307 && MatchesLocalRedirect(origin, first.Headers.Location, "/certprompt.htm")
+				&& BinhaiRun.PortalEndpoint.HttpsPort == origin.Port)
 		{
-			httpClientHandler2.ServerCertificateCustomValidationCallback = delegate(HttpRequestMessage request, X509Certificate2 cert, X509Chain chain, SslPolicyErrors errors)
-			{
-				bool flag = PortalTls.Validate(origin, request, cert, chain, errors, certificatePin);
-				if (flag && expectedPeer.Length > 0 &&
-					(cert == null || !string.Equals(PortalTls.Fingerprint(cert.RawData), expectedPeer, StringComparison.OrdinalIgnoreCase)))
-				{
-					SavedPeerChanged = true;
-					CertificateReport = "门户证书已更换。请重新核对并输入密码。";
-					verifiedServerCertificate = null;
-					return false;
-				}
-				verifiedServerCertificate = ((flag && cert != null) ? cert.RawData : null);
-				if (CollectCertificateReport)
-				{
-					string text = ((certificatePin == null) ? (errors switch
-					{
-						SslPolicyErrors.RemoteCertificateChainErrors => flag ? "本机门户证书或 HTTP.sys 端口绑定" : "Windows 信任链及本机门户证书或 HTTP.sys 端口绑定",
-						SslPolicyErrors.None => "Windows 系统信任链", 
-						_ => "Windows TLS 校验", 
-					}) : (certificatePin.IsRootAuthority ? "所选根证书" : "所选门户证书"));
-					string text2 = (flag ? ("已通过" + text + "核对") : ("核对失败（" + text + "）"));
-					if (!flag)
-					{
-						if (errors != SslPolicyErrors.None)
-						{
-							text2 = text2 + " · " + errors;
-						}
-						if (chain != null && chain.ChainStatus.Length > 0)
-						{
-							text2 = text2 + " · " + string.Join("、", chain.ChainStatus.Select((X509ChainStatus s) => s.Status.ToString()));
-						}
-						if (certificatePin != null)
-						{
-							text2 += "。所选证书与本次连接不匹配或证书链无效";
-						}
-					}
-					CertificateReport = text2 + Environment.NewLine + ((cert == null) ? "服务器未提供证书。" : ("服务器证书" + Environment.NewLine + PortalTls.DescribeCertificate(cert)));
-				}
-				return flag;
-			};
+			// On a new WDP installation, all requests may first be sent to the security prompt.
+			// Choose HTTPS for this service session only. Never follow a supplied redirect or select HTTP.
+			first.Dispose();
+			using var choice = await client.GetAsync("api/authorize/setSslState?sslState=https&remember=false",
+				HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+			if (!choice.IsSuccessStatusCode && !((int)choice.StatusCode == 307 &&
+					MatchesLocalRedirect(origin, choice.Headers.Location, "/")))
+				throw new InvalidDataException("门户没有确认 HTTPS 连接。请检查 Windows 中的门户设置，再点“重新检测”。");
+			choice.Dispose();
+			using var confirmation = await client.GetAsync(origin, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+			CheckProbe(confirmation);
+			return;
 		}
-		HttpClient httpClient = new HttpClient(httpClientHandler2);
-		httpClient.BaseAddress = origin;
-		httpClient.Timeout = TimeSpan.FromSeconds(5.0);
-		httpClient.MaxResponseContentBufferSize = 65536L;
-		HttpClient httpClient2 = httpClient;
-		httpClient2.DefaultRequestHeaders.TryAddWithoutValidation("Origin", origin.GetLeftPart(UriPartial.Authority));
-		httpClient2.DefaultRequestHeaders.Authorization = authorization;
-		return httpClient2;
+		CheckProbe(first);
+	}
+
+	private static void CheckProbe(HttpResponseMessage response)
+	{
+		int status = (int)response.StatusCode;
+		if (status == 401 || status == 200) return;
+		if (Temporary(status)) throw new HttpRequestException("门户还在启动，返回 HTTP " + status + "。");
+		if (status >= 300 && status < 400)
+			throw new InvalidDataException("门户要求跳转到其他页面，已停止连接。请核对本机 HTTPS 地址后重试。");
+		throw new InvalidDataException("门户尚未接受连接（HTTP " + status + "）。请检查身份验证和访问权限。");
+	}
+
+	private static async Task WaitForServiceAsync(CancellationToken token)
+	{
+		// The loopback port may start accepting requests before the service
+		// has finished creating the permanent HTTPS bindings for this boot.
+		using var service = new ServiceController("WebManagement");
+		try
+		{
+			while (service.Status == ServiceControllerStatus.StartPending)
+			{
+				await Task.Delay(300, token).ConfigureAwait(false);
+				service.Refresh();
+			}
+			if (service.Status != ServiceControllerStatus.Running)
+				throw new IOException("设备门户还没有运行。请先打开设备门户，或点“一键配置”。");
+		}
+		catch (InvalidOperationException error)
+		{
+			throw new IOException("无法确认设备门户服务状态。请先点“一键配置”检查系统组件。", error);
+		}
+	}
+
+	public async Task<byte[]> ReadServerCertificateAsync(CancellationToken token)
+	{
+		loggedIn = false;
+		client.DefaultRequestHeaders.Authorization = null;
+		if (!BinhaiRun.PortalEndpoint.AuthenticationEnabled())
+			throw new InvalidOperationException("请在 Windows 的设备门户中开启身份验证并保存账号，再点“重新检测”。");
+		using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+		limit.CancelAfter(TimeSpan.FromSeconds(12));
+		await WaitForServiceAsync(limit.Token).ConfigureAwait(false);
+		for (int attempt = 0; ; attempt++)
+		{
+			limit.Token.ThrowIfCancellationRequested();
+			try
+			{
+				await ProbeOnceAsync(limit.Token).ConfigureAwait(false);
+				if (verifiedServerCertificate == null) throw new AuthenticationException("未取得可信的门户证书。");
+				return (byte[])verifiedServerCertificate.Clone();
+			}
+			catch (Exception ex) when (validationFailed || ex.GetBaseException() is AuthenticationException)
+			{
+				throw new AuthenticationException(CertificateReport ?? "未能核对 HTTPS 证书。请检查系统时间和门户地址。", ex);
+			}
+			catch (Exception ex) when (!limit.IsCancellationRequested &&
+				(ex is HttpRequestException || ex is TaskCanceledException))
+			{
+				if (attempt >= 4) throw new HttpRequestException("本机 HTTPS 地址尚未响应。请检查端口和设备门户开关，再点“重新检测”。", ex);
+				await Task.Delay(350 * (attempt + 1), limit.Token).ConfigureAwait(false);
+			}
+		}
+	}
+
+	private async Task OpenPortal(CancellationToken token)
+	{
+		await ReadServerCertificateAsync(token).ConfigureAwait(false);
+		if (authorization == null) throw new InvalidOperationException("请先登录设备门户。");
+		if (credentialsRejected)
+			throw new InvalidOperationException("门户拒绝了这组凭据，请重新登录。");
+		if (!BinhaiRun.PortalEndpoint.AuthenticationEnabled())
+			throw new InvalidOperationException("设备门户身份验证已关闭，未发送密码。请打开身份验证并重新登录。");
+		client.DefaultRequestHeaders.Authorization = authorization;
+		using var response = await client.GetAsync(origin, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+		if (!response.IsSuccessStatusCode)
+		{
+			int status = (int)response.StatusCode;
+			credentialsRejected = status == 401 || status == 403;
+			throw new PortalError(status, "设备门户登录未通过（HTTP " + status + "）。请检查门户账号和身份验证。");
+		}
+		loggedIn = true;
+	}
+
+	public async Task<bool> TestConnectionAsync(CancellationToken token)
+	{
+		await OpenPortal(token).ConfigureAwait(false);
+		return await IsOverridden(token).ConfigureAwait(false);
 	}
 
 	private async Task<string> Request(string path, object body, CancellationToken token)
@@ -215,161 +290,13 @@ internal sealed class PortalSession : IDisposable
 		if (!res.IsSuccessStatusCode)
 		{
 			bool flag = status == 403 && (res.ReasonPhrase ?? "").IndexOf("CSRF", StringComparison.OrdinalIgnoreCase) >= 0;
-			object obj;
-			if (!flag)
-			{
-				switch (status)
-				{
-				default:
-					obj = "";
-					break;
-				case 300:
-				case 301:
-				case 302:
-				case 303:
-				case 304:
-				case 305:
-				case 306:
-				case 307:
-				case 308:
-				case 309:
-				case 310:
-				case 311:
-				case 312:
-				case 313:
-				case 314:
-				case 315:
-				case 316:
-				case 317:
-				case 318:
-				case 319:
-				case 320:
-				case 321:
-				case 322:
-				case 323:
-				case 324:
-				case 325:
-				case 326:
-				case 327:
-				case 328:
-				case 329:
-				case 330:
-				case 331:
-				case 332:
-				case 333:
-				case 334:
-				case 335:
-				case 336:
-				case 337:
-				case 338:
-				case 339:
-				case 340:
-				case 341:
-				case 342:
-				case 343:
-				case 344:
-				case 345:
-				case 346:
-				case 347:
-				case 348:
-				case 349:
-				case 350:
-				case 351:
-				case 352:
-				case 353:
-				case 354:
-				case 355:
-				case 356:
-				case 357:
-				case 358:
-				case 359:
-				case 360:
-				case 361:
-				case 362:
-				case 363:
-				case 364:
-				case 365:
-				case 366:
-				case 367:
-				case 368:
-				case 369:
-				case 370:
-				case 371:
-				case 372:
-				case 373:
-				case 374:
-				case 375:
-				case 376:
-				case 377:
-				case 378:
-				case 379:
-				case 380:
-				case 381:
-				case 382:
-				case 383:
-				case 384:
-				case 385:
-				case 386:
-				case 387:
-				case 388:
-				case 389:
-				case 390:
-				case 391:
-				case 392:
-				case 393:
-				case 394:
-				case 395:
-				case 396:
-				case 397:
-				case 398:
-				case 399:
-					obj = "请改用门户显示的本机 HTTPS 端口。";
-					break;
-				case 401:
-				case 403:
-					obj = "请检查门户账号、密码和访问权限。";
-					break;
-				}
-			}
-			else
-			{
-				obj = "门户的会话令牌失效。";
-			}
-			string text = (string)obj;
+			string text = flag ? "门户会话令牌已失效。" :
+				status == 401 || status == 403 ? "请检查门户账号、密码和访问权限。" :
+				status >= 300 && status < 400 ? "请重新核对门户的 HTTPS 地址。" : "";
+			if (status == 401 || (status == 403 && !flag)) { loggedIn = false; credentialsRejected = true; }
 			throw new PortalError(status, "设备门户 " + path + " 返回 HTTP " + status + "。" + text, flag);
 		}
 		return await res.Content.ReadAsStringAsync().ConfigureAwait(continueOnCapturedContext: false);
-	}
-
-	private async Task OpenPortal(CancellationToken token)
-	{
-		using HttpResponseMessage response = await client.GetAsync(client.BaseAddress, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(continueOnCapturedContext: false);
-		if (!response.IsSuccessStatusCode)
-		{
-			throw new PortalError((int)response.StatusCode, "打开设备门户首页失败。HTTP " + (int)response.StatusCode + "。请检查本机地址和门户登录设置。");
-		}
-	}
-
-	public async Task<bool> TestConnectionAsync(CancellationToken token)
-	{
-		await OpenPortal(token).ConfigureAwait(continueOnCapturedContext: false);
-		return await IsOverridden(token).ConfigureAwait(continueOnCapturedContext: false);
-	}
-
-	public async Task<byte[]> ReadServerCertificateAsync(CancellationToken token)
-	{
-		if (origin.Scheme != Uri.UriSchemeHttps)
-		{
-			throw new ArgumentException("读取门户证书需要使用本机 HTTPS 地址，HTTP 连接没有 TLS 证书。");
-		}
-		using (await client.GetAsync(origin, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(continueOnCapturedContext: false))
-		{
-			if (verifiedServerCertificate == null)
-			{
-				throw new InvalidDataException("未能读取已验证的门户证书。");
-			}
-			return (byte[])verifiedServerCertificate.Clone();
-		}
 	}
 
 	private Dictionary<string, object> ObjectFrom(string body)
@@ -466,20 +393,23 @@ internal sealed class PortalSession : IDisposable
 		await gate.WaitAsync(token).ConfigureAwait(continueOnCapturedContext: false);
 		try
 		{
-			if (ownsOverride)
+			if (ownsOverride || awaitingEnableConfirmation)
 			{
 				throw new InvalidOperationException("设备门户定位会话已开始。");
 			}
 			await OpenPortal(token).ConfigureAwait(continueOnCapturedContext: false);
 			if (await IsOverridden(token).ConfigureAwait(continueOnCapturedContext: false))
 			{
-				throw new InvalidOperationException("设备门户已有定位覆盖会话。请先结束该会话。");
+				ExternalOverride = true;
+				throw new InvalidOperationException("设备门户已有定位覆盖会话。请先在原应用中结束该会话。");
 			}
-			ownsOverride = true;
+			awaitingEnableConfirmation = true;
 			Exception original = null;
 			try
 			{
 				await SetEnabled(enabled: true, token).ConfigureAwait(continueOnCapturedContext: false);
+				ownsOverride = true;
+				awaitingEnableConfirmation = false;
 				await SetFirstPoint(first, token).ConfigureAwait(continueOnCapturedContext: false);
 			}
 			catch (Exception ex)
@@ -494,7 +424,7 @@ internal sealed class PortalSession : IDisposable
 				}
 				catch (Exception ex2)
 				{
-					throw new IOException("启动失败：" + original.Message + " 自动恢复尚未确认。请重试停止，或在设备门户的 Location 页关闭覆盖。" + ex2.Message, original);
+					throw new IOException("启动失败：" + original.Message + " 自动恢复尚未确认。请在设备门户的 Location 页确认会话归属后重试恢复。" + ex2.Message, original);
 				}
 				ExceptionDispatchInfo.Capture(original).Throw();
 			}
@@ -533,8 +463,9 @@ internal sealed class PortalSession : IDisposable
 		}
 		if (!last.Matches(actual))
 		{
+			ExternalOverride = actual != null;
 			Forget();
-			throw new InvalidOperationException("设备门户覆盖状态或坐标已被其他操作更改，系统位置回放已停止。");
+			throw new InvalidOperationException(ExternalOverride ? "门户坐标已由其他会话更改，已停止发送并保留其定位覆盖。" : "门户定位覆盖已关闭，本轮模拟已停止。");
 		}
 		if (!current.Matches(actual))
 		{
@@ -553,7 +484,7 @@ internal sealed class PortalSession : IDisposable
 	{
 		if (error is PortalError portalError)
 		{
-			if (portalError.Status == 401 || portalError.TokenRejected)
+			if (portalError.TokenRejected)
 			{
 				return attempt == 0;
 			}
@@ -609,6 +540,7 @@ internal sealed class PortalSession : IDisposable
 	private void Forget()
 	{
 		ownsOverride = false;
+		awaitingEnableConfirmation = false;
 		pending = null;
 		last = null;
 		writePath = null;
@@ -616,20 +548,33 @@ internal sealed class PortalSession : IDisposable
 
 	private async Task ReleaseOverride()
 	{
-		if (!ownsOverride)
+		if (!ownsOverride && !awaitingEnableConfirmation)
 		{
 			return;
 		}
+		// A failed anonymous reconnect leaves the new client without a login.
+		// Revalidate the same pinned TLS peer before an explicit recovery attempt.
+		if (!loggedIn)
+		{
+			if (credentialsRejected) throw new InvalidOperationException("设备门户登录已失效。请在门户中核对位置覆盖状态。");
+			await OpenPortal(CancellationToken.None).ConfigureAwait(false);
+		}
 		if (await IsOverridden(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: false))
 		{
-			if (last != null)
+			// The portal can also be used by other sessions. An interrupted enable
+			// is not proof that the active override belongs to this instance.
+			if (!ownsOverride || (last == null && pending == null))
+				throw new InvalidOperationException("不能确认当前定位覆盖属于本次模拟，已保留。请在门户中核对后再重试恢复。");
+			Point observed = await ReadPoint(CancellationToken.None).ConfigureAwait(false);
+			bool matchesLast = last != null && last.Matches(observed);
+			bool matchesPending = pending != null && pending.Matches(observed);
+			if (!matchesLast && !matchesPending)
 			{
-				Point observed = await ReadPoint(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: false);
-				if (!last.Matches(observed) && (pending == null || !pending.Matches(observed)))
-				{
-					Forget();
-					throw new InvalidOperationException("门户位置已由其他会话更改，其覆盖已保留。");
-				}
+				if (last == null)
+					throw new InvalidOperationException("无法确认当前坐标属于本轮模拟，请在门户中核对。");
+				ExternalOverride = true;
+				Forget();
+				return;
 			}
 			await SetEnabled(enabled: false, CancellationToken.None).ConfigureAwait(continueOnCapturedContext: false);
 		}
@@ -641,7 +586,7 @@ internal sealed class PortalSession : IDisposable
 		await gate.WaitAsync().ConfigureAwait(continueOnCapturedContext: false);
 		try
 		{
-			if (ownsOverride)
+			if (ownsOverride || awaitingEnableConfirmation)
 			{
 				await WithRecovery(ReleaseOverride, CancellationToken.None).ConfigureAwait(continueOnCapturedContext: false);
 			}

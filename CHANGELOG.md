@@ -2,6 +2,13 @@
 
 [English](#english) · [发布流程](RELEASING.md) · [Release process](RELEASING.md#english)
 
+## [v1.0.3](https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases/tag/v1.0.3) · 2026-12-22
+
+- **一键配置** 和 **高级设置** 共用地址、账号和连接状态。窗口区分 Windows 里的 HTTP 入口与实际登录的 HTTPS 地址，手动选择会在验证后保存。
+- 首次开启门户时自动核对证书并使用安全连接。修复证书提示页跳转导致的连接失败，移除手动证书操作。服务启动时会短暂等待，失败后可以重新检测。
+- 补齐 WebDriver 离线依赖。安装组件后重新检测，仅在 Windows 要求时提示重启。路线预览不再等待系统定位或提示刷新小程序。
+- 从 v1.0.2 升级时可确认原地安装，保留原目录、快捷方式和个人设置。首次启动时只在旧版专用目录中清理与 Windows 本机门户公有证书完全匹配的副本。其他文件保留，目录空了才移除。同步更新窗口提示和使用说明。
+
 ## [v1.0.2](https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases/tag/v1.0.2) · 2026-12-21
 
 - 主窗口新增**一键配置**。门户已开启时，自动查找本机 HTTPS 地址并核对证书，验证账号后直接保存。设置时不会开始模拟。
@@ -29,6 +36,13 @@
 ## English
 
 **BUPT Campus Running Simulator · Changelog**
+
+### [v1.0.3](https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases/tag/v1.0.3) · 2026-12-22
+
+- Quick setup and advanced settings share one address, account and connection state. The window distinguishes the HTTP entry shown in Windows from the HTTPS sign-in address and saves verified manual choices.
+- Setup checks certificates automatically and chooses HTTPS when Device Portal shows its first-use security page. Removed manual certificate controls. A bounded wait handles service startup, with a retry option.
+- Bundled the missing WebDriver dependency for offline setup. The app checks the result and asks for a restart only when Windows requires one. Route preview no longer waits for location readings or prompts mini program refreshes.
+- Confirm an in-place upgrade from v1.0.2 to keep the installation folder, shortcuts and preferences. At first launch, the app removes only exact copies of Windows-managed loopback portal certificates from its old export folder. Other files stay in place, and the folder is removed only if empty. Updated the in-app help and usage guides.
 
 ### [v1.0.2](https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases/tag/v1.0.2) · 2026-12-21
 

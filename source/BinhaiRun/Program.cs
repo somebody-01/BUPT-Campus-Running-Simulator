@@ -109,7 +109,7 @@ internal static class Program
 			{
 				return 2;
 			}
-			portalOptions = new PortalOptions();
+			portalOptions = new PortalOptions(loadProfile: false);
 			try
 			{
 				portalOptions.Address = PortalOptions.DetectHttpsAddress();

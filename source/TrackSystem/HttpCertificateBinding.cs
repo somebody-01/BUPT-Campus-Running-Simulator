@@ -80,6 +80,8 @@ internal static class HttpCertificateBinding
 		}
 	}
 
+	// Application identifier registered by the Windows Web Management service.
+	internal static readonly Guid PortalApplication = new Guid("7125f84e-a584-49bf-b90f-ecaa96fe8b63");
 	private const int HttpInitializeConfig = 2;
 
 	private const int IpSsl = 1;
@@ -104,11 +106,11 @@ internal static class HttpCertificateBinding
 			return null;
 		}
 		Registration registration = lookup(origin);
-		if (registration == null)
+		if (registration == null || registration.ApplicationId != PortalApplication)
 		{
 			return null;
 		}
-		if (peerDer.SequenceEqual(registration.Der))
+		if (registration.Der != null && peerDer.SequenceEqual(registration.Der))
 		{
 			return registration.Der;
 		}
@@ -127,7 +129,7 @@ internal static class HttpCertificateBinding
 			uriBuilder.Host = iPAddress.ToString();
 			UriBuilder uriBuilder2 = uriBuilder;
 			Registration registration2 = lookup(uriBuilder2.Uri);
-			if (registration2 != null && registration.ApplicationId == registration2.ApplicationId && string.Equals(registration.Store, registration2.Store, StringComparison.OrdinalIgnoreCase) && peerDer.SequenceEqual(registration2.Der))
+			if (registration2?.Der != null && registration.ApplicationId == registration2.ApplicationId && string.Equals(registration.Store, registration2.Store, StringComparison.OrdinalIgnoreCase) && peerDer.SequenceEqual(registration2.Der))
 			{
 				return registration2.Der;
 			}
@@ -240,7 +242,7 @@ internal static class HttpCertificateBinding
 					text = "MY";
 				}
 				byte[] array2 = LookupPublicCertificate(text, BitConverter.ToString(array).Replace("-", ""));
-				return (array2 == null) ? null : new Registration(bindingInfo.AppId, text, array2);
+				return new Registration(bindingInfo.AppId, text, array2);
 			}
 			finally
 			{

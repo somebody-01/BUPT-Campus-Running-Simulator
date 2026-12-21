@@ -212,7 +212,7 @@ internal sealed class HomeSampler : IDisposable
 				waitingForPosition.TrySetCanceled();
 				waitingForPosition = null;
 			}
-			SetStatus("已停止刷新 · 共刷新 " + ClickCount + " 次刷新");
+			SetStatus("已停止刷新 · 共刷新 " + ClickCount + " 次");
 		}
 	}
 

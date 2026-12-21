@@ -117,10 +117,22 @@ internal static class ReleaseChecker
     {
         try
         {
-            if (owner.IsDisposed || owner.Disposing || !owner.Visible)
+            if (owner.IsDisposed || owner.Disposing || !owner.IsHandleCreated || !owner.Visible)
                 return;
+            if (!owner.Enabled)
+            {
+                EventHandler retry = null;
+                retry = (sender, e) => {
+                    if (!owner.Enabled) return;
+                    owner.Activated -= retry;
+                    if (owner.IsHandleCreated && !owner.Disposing && !owner.IsDisposed)
+                        owner.BeginInvoke(new Action(() => Prompt(owner, current, tag, url)));
+                };
+                owner.Activated += retry;
+                return;
+            }
             string text = "当前版本为 v" + current + "，最新版本为 " + tag + "。\r\n\r\n"
-                + "是否在默认浏览器中下载新版安装包？下载后请自行运行安装程序。";
+                + "要在浏览器中下载新版安装包吗？\r\n请先结束模拟并确认定位已恢复，退出程序后打开安装包确认原地升级。安装位置、快捷方式和设置会保留。";
             if (MessageBox.Show(owner, text, "发现新版本", MessageBoxButtons.YesNo,
                     MessageBoxIcon.Information, MessageBoxDefaultButton.Button2) == DialogResult.Yes)
                 Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();

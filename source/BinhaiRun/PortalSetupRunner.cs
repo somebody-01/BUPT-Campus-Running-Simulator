@@ -91,14 +91,18 @@ internal static class PortalSetupRunner
 		{
 			string system = Environment.SystemDirectory;
 			string file = Path.Combine(system, @"WindowsPowerShell\v1.0\powershell.exe");
-			// Only the embedded, verified CAB and this assembly's own script go through stdin.
+			// Send the two verified CABs as separate Base64 lines, followed by the embedded script.
 			// Credentials never enter a process command line, worker pipe or script.
 			string mode = configure ? "Configure" : "Inspect";
-			string cab = configure ? PortalFodSource.ReadBundled() : "";
+			string cab = configure ? PortalFodSource.ReadDeveloperMode() : "";
+			string webDriver = configure ? PortalFodSource.ReadWebDriver() : "";
 			using Stream stream = typeof(PortalSetupRunner).Assembly.GetManifestResourceStream("PortalSetup.ps1");
 			using var reader = new StreamReader(stream, Utf8, true);
 			string script = reader.ReadToEnd();
-			var start = new ProcessStartInfo(file, "-NoLogo -NoProfile -NonInteractive -Command \"[Console]::InputEncoding = New-Object Text.UTF8Encoding($false); $cab = [Console]::In.ReadLine(); $body = [Console]::In.ReadToEnd(); & ([ScriptBlock]::Create($body)) -Mode " + mode + " -Bundled $cab; exit $LASTEXITCODE\"")
+			var start = new ProcessStartInfo(file, "-NoLogo -NoProfile -NonInteractive -Command \""
+				+ "[Console]::InputEncoding = New-Object Text.UTF8Encoding($false); "
+				+ "$cab = [Console]::In.ReadLine(); $wd = [Console]::In.ReadLine(); $body = [Console]::In.ReadToEnd(); "
+				+ "& ([ScriptBlock]::Create($body)) -Mode " + mode + " -Bundled $cab -WebDriver $wd; exit $LASTEXITCODE\"")
 			{
 				WorkingDirectory = system, UseShellExecute = false, CreateNoWindow = true,
 				RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
@@ -109,8 +113,12 @@ internal static class PortalSetupRunner
 			using Process process = Process.Start(start);
 			Task<string> stdout = process.StandardOutput.ReadToEndAsync();
 			Task<string> stderr = process.StandardError.ReadToEndAsync();
-			byte[] bytes = Utf8.GetBytes(cab + "\n" + script);
-			using (var input = process.StandardInput.BaseStream) input.Write(bytes, 0, bytes.Length);
+			using (var input = new StreamWriter(process.StandardInput.BaseStream, Utf8, 8192))
+			{
+				input.WriteLine(cab);
+				input.WriteLine(webDriver);
+				input.Write(script);
+			}
 			if (!configure && !process.WaitForExit(35000))
 			{
 				try { process.Kill(); } catch (InvalidOperationException) { }

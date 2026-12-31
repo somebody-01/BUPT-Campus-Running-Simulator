@@ -156,7 +156,7 @@ internal sealed class RunWindow : Form
 
 	private static Button Action(string value, bool primary)
 	{
-		Button button = new Button();
+		Button button = new PillButton();
 		button.Text = value;
 		button.AutoSize = false;
 		button.Size = new Size(116, 37);
@@ -169,9 +169,9 @@ internal sealed class RunWindow : Form
 
 	private static Panel Metric(string caption, out Label value)
 	{
-		var block = new Panel {
+		var block = new MetricPanel {
 			Dock = DockStyle.Fill, BackColor = AppTheme.Panel,
-			Margin = new Padding(1), Padding = new Padding(8, 6, 2, 4)
+			Margin = new Padding(3), Padding = new Padding(10, 5, 2, 4)
 		};
 		value = Line("—", 16f, bold: true, Ink, 34);
 		block.Controls.Add(value);
@@ -389,7 +389,7 @@ internal sealed class RunWindow : Form
 			coords,
 			start,
 			sampleResult,
-			new Panel { Height = 1, Dock = DockStyle.Top, BackColor = AppTheme.Edge },
+			new Panel { Height = 1, Dock = DockStyle.Top, BackColor = AppTheme.DisabledEdge },
 			Line("定位状态", 13f, bold: true, Ink, 42),
 			systemStatus,
 			output,
@@ -529,7 +529,7 @@ internal sealed class RunWindow : Form
 			Phase.Running or Phase.Paused => options.Enabled ? "停止并恢复定位" : "停止预览",
 			_ => options.NeedsLogin ? "先登录门户" : options.Enabled ? "开始模拟" : "只看路线"
 		};
-		AppTheme.SetButton(start, retry ? AppTheme.Warning : active ? AppTheme.Alert : AppTheme.Accent);
+		AppTheme.SetButton(start, retry ? AppTheme.Warning : active ? AppTheme.Alert : AppTheme.Primary);
 	}
 
 	private string SettingsSummary()

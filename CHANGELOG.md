@@ -2,6 +2,13 @@
 
 [English](#english) · [发布流程](RELEASING.md) · [Release process](RELEASING.md#english)
 
+## [v1.0.6](https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases/tag/v1.0.6) · 2026-12-31
+
+- 主窗口、配置窗口和使用说明改用炭灰色背景（`#1E1E1E`）和圆角面板，保留大号白色说明文字。
+- 按钮改为胶囊形。**开始模拟** 等主要按钮采用紫底（`#4E3282`）白字，次要按钮采用浅紫底深色字。
+- 跑区锁定、自动刷新和启停方式不变。点 **开始模拟** 后，在微信小程序里自行点 **开始乐跑**，模拟器识别到跑步页后自动刷新。回到模拟器，点同一主按钮 **停止并恢复定位**，即可停止刷新和模拟，恢复 Windows 定位。
+- 通过 Windows 安装向导安装的 v1.0.0 至 v1.0.5 均可直接升级到 v1.0.6。先结束模拟，确认定位恢复并退出程序。升级沿用原目录和安装范围，保留用户文件、快捷方式和个人设置。
+
 ## [v1.0.5](https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases/tag/v1.0.5) · 2026-12-31
 
 - 主窗口、程序内的配置窗口和使用说明统一使用暗紫色界面。放大加粗说明文字，启用的按钮使用深色字，跑步时跑区框显示锁图标和“已锁定”。
@@ -53,6 +60,13 @@
 ## English
 
 **BUPT Campus Running Simulator · Changelog**
+
+### [v1.0.6](https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases/tag/v1.0.6) · 2026-12-31
+
+- The main window, setup dialog and help now use a charcoal background (`#1E1E1E`) and rounded panels. Instructions remain in large white text.
+- Buttons are now pill-shaped. Primary buttons such as **开始模拟** (Start simulation) use white text on purple (`#4E3282`). Secondary buttons use dark text on light purple.
+- Course locking, automatic refreshes and the start/stop controls work as before. Click **开始模拟**, then click **开始乐跑** (Start run) yourself in WeChat. The simulator starts refreshing when it detects the running page. Back in the simulator, click the same main button, now labeled **停止并恢复定位**, to stop refreshes and simulation and restore Windows location.
+- The Windows setup wizard can upgrade v1.0.0 through v1.0.5 directly to v1.0.6. End the simulation, confirm that normal location has returned and quit the app. Setup keeps your installation folder and scope, files, shortcuts and preferences.
 
 ### [v1.0.5](https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases/tag/v1.0.5) · 2026-12-31
 

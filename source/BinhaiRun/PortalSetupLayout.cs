@@ -79,7 +79,7 @@ internal sealed partial class PortalSetupDialog
 
 	private static Button ButtonFor(string text, bool primary = false)
 	{
-		var b = new Button { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+		var b = new PillButton { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
 			Text = text, Cursor = Cursors.Hand, Padding = new Padding(7, 3, 7, 3), Margin = new Padding(0, 3, 6, 3) };
 		AppTheme.StyleButton(b, primary);
 		return b;

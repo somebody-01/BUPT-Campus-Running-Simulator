@@ -179,6 +179,31 @@ internal sealed class RunWindow : Form
 		return block;
 	}
 
+	private sealed class DetailsPanel : Panel
+	{
+		protected override void OnLayout(LayoutEventArgs e)
+		{
+			int width = ClientSize.Width;
+			base.OnLayout(e);
+			// A scrollbar can narrow the viewport and wrap the instructions.
+			// Recalculate the scroll range once using the new label heights.
+			if (ClientSize.Width != width) base.OnLayout(e);
+		}
+	}
+
+	private static int MetricGridMinimumHeight(TableLayoutPanel grid)
+	{
+		int tallest = 0;
+		foreach (Control card in grid.Controls)
+		{
+			int content = card.Padding.Vertical + card.Margin.Vertical;
+			foreach (Control label in card.Controls)
+				content += label.Height;
+			tallest = Math.Max(tallest, content);
+		}
+		return tallest * grid.RowCount + grid.Padding.Vertical;
+	}
+
 	internal RunWindow(PortalOptions startup, bool resume = false)
 	{
 		options = startup ?? new PortalOptions();
@@ -223,7 +248,7 @@ internal sealed class RunWindow : Form
 			Margin = new Padding(10, 0, 0, 0)
 		};
 		tableLayoutPanel.Controls.Add(panel2, 1, 0);
-		Panel details = new Panel
+		Panel details = new DetailsPanel
 		{
 			Dock = DockStyle.Fill,
 			AutoScroll = true,
@@ -410,18 +435,23 @@ internal sealed class RunWindow : Form
 		{
 			details.Controls.Add(array[num3]);
 		}
-		// Keep the top bar and status block aligned with the track. On short
-		// screens retain a readable grid and let the existing viewport scroll.
+		// Use already-scaled control bounds for both the minimum and the
+		// available space. DeviceDpi may still report 96 after WinForms
+		// has enlarged the labels, padding and margins at startup.
 		details.Layout += delegate
 		{
-			int u(int pixels) => (int)Math.Round(pixels * DeviceDpi / 96.0);
-			int fixedHeight = configRow.Height + distanceRow.Height + coords.Height +
+			int occupied = configRow.Height + distanceRow.Height + coords.Height +
 				start.Height + sampleResult.Height + statusPanel.Height;
-			if (verification.Visible || !Visible) fixedHeight += verification.Height;
-			if (distanceStatus.Text.Length > 0) fixedHeight += distanceStatus.Height;
-			if (previousRun.Text.Length > 0) fixedHeight += previousRun.Height;
-			int preferred = Math.Max(u(152), Math.Min(u(208), details.ClientSize.Height - fixedHeight));
-			if (tableLayoutPanel3.Height != preferred) tableLayoutPanel3.Height = preferred;
+			if (verification.Visible || !Visible) occupied += verification.Height;
+			if (distanceStatus.Text.Length > 0) occupied += distanceStatus.Height;
+			if (previousRun.Text.Length > 0) occupied += previousRun.Height;
+
+			int minimum = MetricGridMinimumHeight(tableLayoutPanel3);
+			int available = details.ClientSize.Height - occupied;
+			// Preserve the two equally tall rows, even if that means the
+			// details pane needs to scroll on a short screen.
+			int target = Math.Max(minimum, Math.Min(minimum + minimum / 3, available));
+			if (tableLayoutPanel3.Height != target) tableLayoutPanel3.Height = target;
 		};
 		timer.Interval = 45;
 		timer.Tick += async delegate

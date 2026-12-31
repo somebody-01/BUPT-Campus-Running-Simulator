@@ -2,178 +2,195 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
-using System.IO;
-using System.Reflection;
+using System.Drawing.Text;
 using System.Windows.Forms;
 
 namespace BinhaiRun;
 
+// All venues share one north-up metre projection. Never infer checkpoint
+// positions from an old map or from the geometry of a particular track.
 internal sealed class CourseMap : Control
 {
-	private readonly Bitmap background;
-
 	internal IReadOnlyList<TrackFix> Fixes;
-
 	internal IReadOnlyList<TrackFix> PreviousLap;
-
 	internal int Current;
-
 	internal bool HasStarted;
 
-	private bool useMap;
-
-	private RectangleF crop;
-
-	public CourseMap()
+	internal CourseMap()
 	{
 		DoubleBuffered = true;
 		ResizeRedraw = true;
-		using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("stadium.png"))
-		{
-			using Bitmap original = new Bitmap(stream);
-			background = new Bitmap(original);
-		}
+		BackColor = AppTheme.Panel;
+		ForeColor = AppTheme.Text;
 		Dock = DockStyle.Fill;
+		AccessibleName = "跑道示意图";
+		AccessibleDescription = "上北下南，蓝线表示跑道，橙点表示当前位置。打卡点以微信小程序为准。";
 	}
 
-	private static RectangleF CourseBounds(IReadOnlyList<LocalPoint> points)
+	private readonly struct View
 	{
-		// The overview uses local metres, with north at the top. Fit the entire
-		// course independently of the current lap's sub-metre variation.
-		double left = points[0].East, right = left;
-		double bottom = points[0].North, top = bottom;
-		foreach (LocalPoint p in points)
+		internal readonly PointF Center;
+		internal readonly float Scale;
+
+		internal View(RectangleF bounds, IReadOnlyList<LocalPoint> course)
 		{
-			left = Math.Min(left, p.East);
-			right = Math.Max(right, p.East);
-			bottom = Math.Min(bottom, p.North);
-			top = Math.Max(top, p.North);
+			double east = 0, north = 0;
+			foreach (var point in course)
+			{
+				east = Math.Max(east, Math.Abs(point.East));
+				north = Math.Max(north, Math.Abs(point.North));
+			}
+			Center = new PointF(bounds.Left + bounds.Width / 2, bounds.Top + bounds.Height / 2);
+			// Reserve room outside the measured route for the lane band and marker.
+			Scale = (float)Math.Min(bounds.Width / (2 * east + 38), bounds.Height / (2 * north + 38));
 		}
-		const float margin = 22f;
-		return RectangleF.FromLTRB((float)left - margin, (float)-top - margin,
-			(float)right + margin, (float)-bottom + margin);
-	}
 
-	private PointF Project(double east, double north, RectangleF area)
-	{
-		double x = useMap ? Stadium.ScreenX(east, north) : east;
-		double y = useMap ? Stadium.ScreenY(east, north) : -north;
-		return new PointF(area.Left + (float)((x - crop.Left) / crop.Width) * area.Width,
-			area.Top + (float)((y - crop.Top) / crop.Height) * area.Height);
-	}
-
-	private PointF ToScreen(TrackFix p, RectangleF area) => Project(p.East, p.North, area);
-
-	private void DrawOverview(Graphics g, RectangleF area, IReadOnlyList<LocalPoint> course)
-	{
-		var points = new PointF[course.Count];
-		for (int i = 0; i < points.Length; ++i)
-			points[i] = Project(course[i].East, course[i].North, area);
-
-		// Depict the route itself. No street map or checkpoint locations are inferred.
-		g.SmoothingMode = SmoothingMode.AntiAlias;
-		float scale = area.Width / crop.Width;
-		using var field = new SolidBrush(Color.FromArgb(216, 235, 219));
-		bool blue = Stadium.SelectedIndex == 1 || Stadium.SelectedIndex == 3;
-		using var border = new Pen(Color.FromArgb(192, 213, 200), 23 * scale) { LineJoin = LineJoin.Round };
-		using var track = new Pen(blue ? Color.FromArgb(163, 197, 221) : Color.FromArgb(218, 158, 139), 20 * scale) { LineJoin = LineJoin.Round };
-		using var inset = new Pen(blue ? Color.FromArgb(202, 222, 235) : Color.FromArgb(236, 200, 185), 14 * scale) { LineJoin = LineJoin.Round };
-		g.DrawPolygon(border, points);
-		g.DrawPolygon(track, points);
-		g.DrawPolygon(inset, points);
-		g.FillPolygon(field, points);
-
-		using var ink = new SolidBrush(Color.FromArgb(60, 93, 84));
-		using var mark = new Pen(ink, Math.Max(1f, scale * 0.7f));
-		using var caption = new Font(Font.FontFamily, Math.Max(1f, Math.Min(14f, 5f * scale)), GraphicsUnit.Pixel);
-		using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-		float northX = area.Left + 9 * scale;
-		float northY = area.Top + 6 * scale;
-		g.DrawLine(mark, northX, northY, northX, northY + 10 * scale);
-		g.FillPolygon(ink, new[] {
-			new PointF(northX, northY - 2 * scale),
-			new PointF(northX - 2 * scale, northY + 4 * scale),
-			new PointF(northX + 2 * scale, northY + 4 * scale)
-		});
-		g.DrawString("北", caption, ink, northX, northY + 14 * scale, center);
-
-		float x = area.Left + 4 * scale;
-		float y = area.Bottom - 5 * scale;
-		float end = x + 25 * scale;
-		g.DrawLines(mark, new[] { new PointF(x, y - 2 * scale), new PointF(x, y),
-			new PointF(end, y), new PointF(end, y - 2 * scale) });
-		g.DrawString("25 m", caption, ink, (x + end) / 2, y - 6 * scale, center);
-		g.DrawString("跑道示意图", caption, ink, area.Right - 18 * scale, y - 3 * scale, center);
+		internal PointF Project(double east, double north) =>
+			new(Center.X + (float)east * Scale, Center.Y - (float)north * Scale);
+		internal PointF Project(TrackFix fix) => Project(fix.East, fix.North);
 	}
 
 	protected override void OnPaint(PaintEventArgs e)
 	{
-		Graphics graphics = e.Graphics;
-		graphics.Clear(Color.FromArgb(246, 247, 241));
-		useMap = Stadium.SelectedIndex == 0;
+		var g = e.Graphics;
+		g.Clear(BackColor);
+		float width = ClientSize.Width, height = ClientSize.Height;
+		if (width < 32 || height < 54) return;
+		float unit = Math.Min(g.DpiX / 96f, Math.Min(width / 268f, height / 285f));
+		float header = 51 * unit, footer = 54 * unit;
 		var course = Stadium.CreateTemplate().Centerline;
-		crop = useMap ? new RectangleF(99f, 78f, 425f, 525f) : CourseBounds(course);
-		float num = Math.Min((float)base.ClientSize.Width / crop.Width, (float)base.ClientSize.Height / crop.Height);
-		if (num <= 0f)
-		{
-			return;
-		}
-		RectangleF rectangleF = new RectangleF(((float)base.Width - crop.Width * num) / 2f, ((float)base.Height - crop.Height * num) / 2f, crop.Width * num, crop.Height * num);
-		if (useMap)
-		{
-			graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-			graphics.DrawImage(background, rectangleF, crop, GraphicsUnit.Pixel);
-			using var brush = new SolidBrush(Color.FromArgb(42, Color.White));
-			graphics.FillRectangle(brush, rectangleF);
-		}
-		else
-		{
-			DrawOverview(graphics, rectangleF, course);
-		}
-		if (Fixes == null || Fixes.Count < 2)
-		{
-			return;
-		}
-		graphics.SmoothingMode = SmoothingMode.AntiAlias;
-		PointF[] array = new PointF[Fixes.Count];
-		for (int i = 0; i < Fixes.Count; i++)
-		{
-			ref PointF reference = ref array[i];
-			reference = ToScreen(Fixes[i], rectangleF);
-		}
-		using (Pen pen = new Pen(Color.White, 5.5f))
-		{
-			using Pen pen2 = new Pen(Color.FromArgb(32, 96, 137), 2.7f);
-			graphics.DrawLines(pen, array);
-			graphics.DrawLines(pen2, array);
-		}
-		PointF pointF = ToScreen(Fixes[Current], rectangleF);
-		if (HasStarted && Current > 0)
-		{
-			int num2 = Math.Max((PreviousLap != null) ? (1 - PreviousLap.Count) : 0, Current - 12);
-			PointF[] array2 = new PointF[Current - num2 + 1];
-			for (int j = num2; j <= Current; j++)
-			{
-				TrackFix p = ((j < 0) ? PreviousLap[PreviousLap.Count - 1 + j] : Fixes[j]);
-				ref PointF reference2 = ref array2[j - num2];
-				reference2 = ToScreen(p, rectangleF);
-			}
-			using Pen pen3 = new Pen(Color.FromArgb(227, 91, 34), 3.2f);
-			graphics.DrawLines(pen3, array2);
-		}
-		using SolidBrush brush2 = new SolidBrush(Color.FromArgb(60, 236, 99, 37));
-		using SolidBrush brush3 = new SolidBrush(Color.FromArgb(199, 72, 22));
-		graphics.FillEllipse(brush2, pointF.X - 11f, pointF.Y - 11f, 22f, 22f);
-		graphics.FillEllipse(Brushes.White, pointF.X - 6f, pointF.Y - 6f, 12f, 12f);
-		graphics.FillEllipse(brush3, pointF.X - 4f, pointF.Y - 4f, 8f, 8f);
+		var view = new View(new RectangleF(0, header, width, height - header - footer), course);
+		g.SmoothingMode = SmoothingMode.AntiAlias;
+		g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+		DrawTrack(g, view, course);
+		DrawRunner(g, view, unit);
+		DrawKey(g, view, unit, header, height - footer);
 	}
 
-	protected override void Dispose(bool disposing)
+	private static void DrawTrack(Graphics g, View view, IReadOnlyList<LocalPoint> course)
 	{
-		if (disposing)
+		float s = view.Scale;
+		var polygon = new PointF[course.Count];
+		for (int i = 0; i < polygon.Length; i++)
+			polygon[i] = view.Project(course[i].East, course[i].North);
+		using var loop = new GraphicsPath();
+		loop.AddClosedCurve(polygon);
+		using var edge = new Pen(Color.FromArgb(57, 85, 109), 21 * s);
+		using var lanes = new Pen(Color.FromArgb(36, 61, 83), 19.8f * s);
+		g.DrawPath(edge, loop);
+		g.DrawPath(lanes, loop);
+
+		// Draw lane lines on the outside only. The lawn covers the inner half.
+		for (int i = 4; i > 0; --i)
 		{
-			background.Dispose();
+			using var line = new Pen(Color.FromArgb(69, 98, 121), (4 * i + .5f) * s);
+			g.DrawPath(line, loop);
+			lanes.Width = (4 * i - .35f) * s;
+			g.DrawPath(lanes, loop);
 		}
-		base.Dispose(disposing);
+		using var turf = new SolidBrush(Color.FromArgb(24, 66, 66));
+		g.FillPath(turf, loop);
+
+		// Field markings follow the local direction of the straights, while
+		// the scale, north indicator and labels always remain horizontal.
+		var state = g.Save();
+		try
+		{
+			g.TranslateTransform(view.Center.X, view.Center.Y);
+			double east = course[1].East - course[0].East;
+			double south = course[0].North - course[1].North;
+			g.RotateTransform((float)(-Math.Atan2(east, south) * 180 / Math.PI));
+			g.ScaleTransform(s, s);
+			using var stripe = new SolidBrush(Color.FromArgb(28, 76, 72));
+			for (int i = 0; i < 10; i += 2)
+				g.FillRectangle(stripe, -30, -48 + 9.6f * i, 60, 9.6f);
+			using var pitch = new Pen(Color.FromArgb(65, 116, 111), .55f);
+			g.DrawRectangle(pitch, -30, -48, 60, 96);
+			g.DrawLine(pitch, -30, 0, 30, 0);
+			g.DrawEllipse(pitch, -8, -8, 16, 16);
+			using var spot = new SolidBrush(pitch.Color);
+			g.FillEllipse(spot, -.8f, -.8f, 1.6f, 1.6f);
+			for (int i = 0; i < 2; ++i)
+			{
+				g.DrawRectangle(pitch, -17, -48, 34, 14);
+				g.DrawRectangle(pitch, -8, -48, 16, 5);
+				g.DrawArc(pitch, -8, -46, 16, 16, 30, 120);
+				g.RotateTransform(180);
+			}
+		}
+		finally { g.Restore(state); }
+	}
+
+	private void DrawRunner(Graphics g, View view, float unit)
+	{
+		if (Fixes == null || Fixes.Count < 2 || Current < 0 || Current >= Fixes.Count) return;
+		var lap = new PointF[Fixes.Count];
+		for (int i = 0; i < lap.Length; i++) lap[i] = view.Project(Fixes[i]);
+		using var outline = new Pen(AppTheme.Canvas, 5.6f * unit) { LineJoin = LineJoin.Round };
+		using var route = new Pen(AppTheme.Route, 3f * unit) { LineJoin = LineJoin.Round };
+		g.DrawLines(outline, lap);
+		g.DrawLines(route, lap);
+		if (HasStarted)
+		{
+			int first = Math.Max(Current - 12, PreviousLap == null ? 0 : Math.Min(0, 1 - PreviousLap.Count));
+			if (first < Current)
+			{
+				using var trail = new Pen(AppTheme.Position, 3.2f * unit) { StartCap = LineCap.Round, LineJoin = LineJoin.Round };
+				var recent = new PointF[Current - first + 1];
+				for (int i = first; i <= Current; i++)
+					recent[i - first] = i < 0 ? view.Project(PreviousLap[PreviousLap.Count - 1 + i]) : lap[i];
+				g.DrawLines(trail, recent);
+			}
+		}
+		var p = lap[Current];
+		Dot(g, p.X, p.Y, 14 * unit, Color.FromArgb(58, AppTheme.Position));
+		Dot(g, p.X, p.Y, 8 * unit, AppTheme.Text);
+		Dot(g, p.X, p.Y, 6 * unit, AppTheme.Position);
+	}
+
+	private static void Dot(Graphics g, float x, float y, float radius, Color color)
+	{
+		using var brush = new SolidBrush(color);
+		g.FillEllipse(brush, x - radius, y - radius, radius * 2, radius * 2);
+	}
+
+	private void DrawKey(Graphics g, View view, float u, float header, float footerY)
+	{
+		float width = ClientSize.Width, margin = 18 * u;
+		using var fg = new SolidBrush(AppTheme.Text);
+		using var muted = new SolidBrush(AppTheme.Muted);
+		using var body = new Font("Microsoft YaHei UI", 14 * u, FontStyle.Bold, GraphicsUnit.Pixel);
+		using var title = new Font("Microsoft YaHei UI", 16 * u, FontStyle.Bold, GraphicsUnit.Pixel);
+		using var left = new StringFormat { LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap };
+		using var middle = new StringFormat(left) { Alignment = StringAlignment.Center };
+		using var border = new Pen(AppTheme.Edge, Math.Max(1, u));
+		g.DrawRectangle(border, .5f, .5f, width - 1, ClientSize.Height - 1);
+		g.DrawString("跑道示意图", title, fg, margin, header * .55f, left);
+
+		float x = width - margin - 7 * u, y = header * .55f;
+		g.DrawString("北", body, muted, x - 19 * u, y, middle);
+		g.FillPolygon(fg, new[] { new PointF(x, y - 10 * u), new PointF(x + 7 * u, y + 8 * u),
+			new PointF(x, y + 4 * u), new PointF(x - 7 * u, y + 8 * u) });
+
+		g.DrawLine(border, margin, footerY, width - margin, footerY);
+		float bar = 25 * view.Scale, mid = (ClientSize.Height + footerY) / 2;
+		// At very wide or very small sizes reserve a separate line for the scale.
+		float scaleX = margin;
+		float baseline = mid + 9 * u;
+		if (bar + 205 * u > width)
+		{
+			scaleX = (width - bar) / 2;
+			baseline = footerY - 3 * u;
+		}
+		using var rule = new Pen(Color.FromArgb(169, 189, 207), Math.Max(1.5f, 1.7f * u));
+		g.DrawLines(rule, new[] { new PointF(scaleX, baseline - 5 * u), new PointF(scaleX, baseline),
+			new PointF(scaleX + bar, baseline), new PointF(scaleX + bar, baseline - 5 * u) });
+		g.DrawString("25 m", body, muted, scaleX + bar / 2, baseline - 14 * u, middle);
+		float keyX = width - margin - 169 * u;
+		using var line = new Pen(AppTheme.Route, 3 * u) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+		g.DrawLine(line, keyX, mid, keyX + 20 * u, mid);
+		g.DrawString("跑道", body, fg, keyX + 27 * u, mid, left);
+		Dot(g, keyX + 89 * u, mid, 5 * u, AppTheme.Position);
+		g.DrawString("当前位置", body, fg, keyX + 101 * u, mid, left);
 	}
 }

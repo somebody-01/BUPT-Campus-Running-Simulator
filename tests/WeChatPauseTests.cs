@@ -6,7 +6,10 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.Net;
+using System.Net.Sockets;
 using System.Reflection;
+using System.Runtime.Serialization;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using CancellationToken = System.Threading.CancellationToken;
@@ -17,6 +20,9 @@ internal static class WeChatPauseTests
 	private const BindingFlags Instance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 	private const string TwoPoints = "滨海打卡点1\n滨海打卡点2";
 	private const string ThreePoints = TwoPoints + "\n滨海打卡点3";
+	private const string StopAction = "停止并恢复定位";
+	private static readonly Color Alert = Color.FromArgb(255, 120, 129);
+	private static readonly Color Accent = Color.FromArgb(86, 224, 194);
 	private static Assembly app;
 	private static Type guardType;
 
@@ -35,6 +41,26 @@ internal static class WeChatPauseTests
 	private static void Require(bool ok, string message)
 	{
 		if (!ok) throw new InvalidOperationException(message);
+	}
+
+	private static void Click(Button button)
+	{
+		Require(button.Enabled, "Disabled action: " + button.Text);
+		// PerformClick requires a visible form. Showing it would start a real session.
+		Call(button, "OnClick", EventArgs.Empty);
+	}
+
+	private static void ExpectButton(Button button, string text, bool enabled = true)
+	{
+		Require(button.Text == text && button.Enabled == enabled,
+			button.Name + " expected " + text + " (enabled=" + enabled + "), got " +
+			button.Text + " (enabled=" + button.Enabled + ")");
+	}
+
+	private static void SetPhase(Form form, string name)
+	{
+		Set(form, "phase", Enum.Parse(Get(form, "phase").GetType(), name));
+		Call(form, "UpdateRunButton");
 	}
 
 	private static object Read(object guard, double? km, int second, string expected, int window = 123,
@@ -129,34 +155,115 @@ internal static class WeChatPauseTests
 		Console.WriteLine("PASS four-course picker, map binding and offscreen rendering");
 	}
 
+	private static void CheckRunButton(Form form, object options)
+	{
+		var run = (Button)Get(form, "start");
+		var pause = (Button)Get(form, "autoPause");
+		var picker = (ComboBox)Get(form, "coursePicker");
+		var timer = (Timer)Get(form, "timer");
+		var controls = form.Controls.Find("RunToggle", true);
+		Require(controls.Length == 1 && controls[0] == run, "Expected a single run toggle");
+		controls = form.Controls.Find("WeChatAutoPause", true);
+		Require(controls.Length == 1 && controls[0] == pause, "Missing auto-pause toggle");
+		Require(form.GetType().GetField("stop", Instance) == null && form.GetType().GetField("sample", Instance) == null,
+			"Separate stop or refresh button retained");
+		Require(form.BackColor == Color.FromArgb(14, 23, 34), "Dark window background");
+		int refreshes = 0;
+		Set(form, "startRefresh", new Func<bool>(delegate { ++refreshes; return true; }));
+		// Reserve the loopback port without listening. Force map-only preview so a
+		// local NMEA client cannot receive coordinates, even during the first fix.
+		int port = (int)app.GetType("BinhaiRun.NmeaFeed", true)
+			.GetField("Port", BindingFlags.NonPublic | BindingFlags.Static).GetRawConstantValue();
+		using (var reservation = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp))
+		{
+			reservation.ExclusiveAddressUse = true;
+			reservation.Bind(new IPEndPoint(IPAddress.Loopback, port));
+			for (int i = 0; i < 2; ++i)
+			{
+				ExpectButton(run, "只看路线");
+				Require(run.BackColor == Accent, "Idle action color");
+				Click(run);
+				ExpectButton(run, "停止预览");
+				Require(((Label)Get(form, "sampleResult")).Text.Contains("端口不可用"), "Expected map-only preview");
+				Require(run.BackColor == Alert && Get(form, "phase").ToString() == "Running" && timer.Enabled && !picker.Enabled &&
+					!pause.Enabled && Get(form, "portal") == null && Get(form, "windowsConnection") == null &&
+					refreshes == 0, "Preview must run without location or WeChat");
+				Click(run);
+				Require(Get(form, "phase").ToString() == "Stopped" && !timer.Enabled && picker.Enabled &&
+					Get(form, "feed") == null && refreshes == 0, "Preview stop/reset");
+				ExpectButton(run, "只看路线");
+			}
+		}
+		Set(options, "Enabled", true);
+		foreach (string phase in new[] { "Connecting", "Stopping" })
+		{
+			SetPhase(form, phase);
+			Require(!run.Enabled, "Main action available during " + phase);
+		}
+		// The failed release is simulated. Retrying with no session to release
+		// exercises the actual click handler without contacting a device portal.
+		((Button)Get(form, "setup")).Enabled = false;
+		SetPhase(form, "RestorePending");
+		ExpectButton(run, "重试恢复");
+		Require(run.BackColor == Color.FromArgb(255, 195, 124) && !picker.Enabled, "Restore warning and course lock");
+		Click(run);
+		Require(Get(form, "phase").ToString() == "Stopped" && picker.Enabled && refreshes == 0, "Retry did not return to idle");
+		ExpectButton(run, "先登录门户");
+
+		// Check the configured restart caption only. Never click while dummy
+		// credentials are present. Avoid Windows' reserved HTTP port.
+		int http = (int)app.GetType("BinhaiRun.PortalEndpoint", true)
+			.GetProperty("HttpPort", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null, null);
+		Set(options, "ManualAddress", true);
+		Set(options, "Address", http == 65535 ? "https://localhost:65534" : "https://localhost:65535");
+		Set(options, "User", "offline");
+		Set(options, "Password", "offline");
+		Call(form, "UpdateRunButton");
+		ExpectButton(run, "开始模拟");
+		Require(run.BackColor == Accent, "Restart color");
+		Set(options, "Password", "");
+		Set(options, "User", "");
+		Set(options, "Address", "");
+		Set(options, "ManualAddress", false);
+		Set(options, "Enabled", false);
+		Call(form, "ShowConfiguration", "");
+		Console.WriteLine("PASS single run toggle, offline preview restart and restore retry");
+	}
+
 	private static void CheckPause(Form form, object options, string scenario)
 	{
 		var picker = (ComboBox)Get(form, "coursePicker");
+		var run = (Button)Get(form, "start");
 		var button = (Button)Get(form, "autoPause");
 		var clock = (Stopwatch)Get(form, "clock");
 		var timer = (Timer)Get(form, "timer");
 		Require(!button.Enabled, "Idle button");
-		Set(form, "phase", Enum.Parse(Get(form, "phase").GetType(), "Running"));
+		int refreshes = 0;
+		Set(form, "startRefresh", new Func<bool>(delegate { ++refreshes; return true; }));
+		SetPhase(form, "Running");
 		Call(form, "UpdateAutoPauseButton");
 		Require(!button.Enabled, "Preview must not read WeChat");
 		((Button)Get(form, "setup")).Enabled = false;
 		picker.SelectedIndex = 2;
 		Require(!picker.Enabled && picker.SelectedIndex == 0, "Running course lock");
-		// Supply inactive objects for rendering the running state. Neither
-		// StartAsync nor the local feed's Start method is invoked.
-		using (var portal = (IDisposable)Create("TrackSystem.PortalSession", "https://localhost:50443", "", "", "", ""))
+		// A non-null marker supports the running view and resume guard without
+		// constructing a portal client. Remove it before the stop handler runs.
+		var portal = FormatterServices.GetUninitializedObject(app.GetType("TrackSystem.PortalSession", true));
 		using (var feed = (IDisposable)Create("BinhaiRun.NmeaFeed"))
 		{
 			Set(form, "portal", portal);
 			Set(form, "feed", feed);
 			Set(options, "Enabled", true);
 			Set(form, "recognitionStartKm", 5.81);
+			Call(form, "UpdateRunButton");
 			Call(form, "UpdateAutoPauseButton");
-			Require(button.Enabled, "Toggle unavailable");
+			ExpectButton(run, StopAction);
+			ExpectButton(button, "自动暂停（关）");
+			Require(run.BackColor == Alert, "Running stop color");
 			var notice = (Label)Get(form, "distanceStatus");
 			foreach (string decision in new[] { "TooLate", "Inconsistent" })
 			{
-				Call(form, "ToggleAutoPause");
+				Click(button);
 				var boundary = Activator.CreateInstance(guardType, true);
 				Read(boundary, 5.49, 1, "Confirming");
 				double boundaryKm = decision == "TooLate" ? 6.00 : 5.00;
@@ -165,12 +272,14 @@ internal static class WeChatPauseTests
 					notice.Text.Contains("已关闭") && notice.Text.Contains("田径场西") && notice.Text.Contains("手动长按暂停"),
 					"Missing checkpoint alert lost at boundary");
 			}
-			Call(form, "ToggleAutoPause");
+			Click(button);
+			ExpectButton(button, "自动暂停（开）");
 			Require(Get(form, "distanceGuard") != null && Get(form, "distanceRead") == null, "Early read");
 			var firstGuard = Get(form, "distanceGuard");
-			Call(form, "ToggleAutoPause");
+			Click(button);
+			ExpectButton(button, "自动暂停（关）");
 			Require(Get(form, "distanceGuard") == null, "Opt out");
-			Call(form, "ToggleAutoPause");
+			Click(button);
 			var guard = Get(form, "distanceGuard");
 			Require(object.ReferenceEquals(firstGuard, guard), "Switch discarded the window history");
 			Require((double)Get(form, "recognitionStartKm") == 5.81, "Threshold redrawn");
@@ -178,7 +287,7 @@ internal static class WeChatPauseTests
 			clock.Start();
 			timer.Start();
 			Call(form, "ApplyDistance", Read(guard, 5.49, 1, "MissingPoints", remaining: 1), 5.49, "", "缺 2 号点，距离 15 米", "2");
-			Require(notice.Text.Contains("2 号点") && notice.Text.Contains("手动") && notice.ForeColor.R > notice.ForeColor.G * 2, "Manual alert");
+			Require(notice.Text.Contains("2 号点") && notice.Text.Contains("手动") && notice.ForeColor == Alert, "Manual alert");
 			Call(form, "ApplyDistance", Read(guard, null, 3, "Unreadable"), null, "微信已暂停", "", null);
 			Require(notice.Text.Contains("2 号点") && clock.IsRunning, "Manual checkpoint notice lost");
 			Call(form, "ApplyDistance", Read(guard, null, 3, "Unreadable"), null, "未读到里程", "缺田径场西，距离 18 米", "田径场西");
@@ -187,19 +296,26 @@ internal static class WeChatPauseTests
 			Require(!notice.Text.Contains("田径场西") && clock.IsRunning, "Old point retained after fresh checkpoint status");
 			Call(form, "ApplyDistance", Read(guard, 5.49, 4, "UnknownPoints", remaining: null), 5.49, "", "缺 1 号点，距离 12 米", "1");
 			Require(notice.Text.Contains("1 号点") && notice.Text.Contains("12 米") && !notice.Text.Contains("2 号点") &&
-				notice.Text.Contains("手动长按暂停") && notice.ForeColor.R > notice.ForeColor.G * 2 && clock.IsRunning, "Partial row replaced current missing point");
+				notice.Text.Contains("手动长按暂停") && notice.ForeColor == Alert && clock.IsRunning, "Partial row replaced current missing point");
 			Call(form, "ApplyDistance", Read(guard, 5.49, 6, "IncompleteSet", remaining: null, key: "滨海打卡点2"), 5.49, "", "缺 2 号点，距离 8 米", "2");
 			Require(notice.Text.Contains("2 号点") && !notice.Text.Contains("1 号点") && notice.Text.Contains("继续跑步") &&
-				notice.ForeColor.R > notice.ForeColor.G * 2 && clock.IsRunning, "Partial set lost manual guidance");
+				notice.ForeColor == Alert && clock.IsRunning, "Partial set lost manual guidance");
 			Call(form, "ApplyDistance", Read(guard, 5.49, 8, "UnknownPoints", remaining: null), 5.49, "", "记录未读全", null);
 			Require(!notice.Text.Contains("2 号点") && !notice.Text.Contains("已全部打卡") && clock.IsRunning, "Stale point reused");
 			Call(form, "ApplyDistance", Read(guard, 5.50, 10, "Confirming"), 5.50, "", "已完成", "");
 			Require(clock.IsRunning, "Single read triggered pause");
+			var send = new TaskCompletionSource<bool>();
+			Set(form, "pendingSend", send.Task);
 			Call(form, "ApplyDistance", Read(guard, 5.51, 12, "Pause"), 5.51, "", "已完成", "");
 			Require(Get(form, "phase").ToString() == "Paused" && !clock.IsRunning && !timer.Enabled, "Pause");
-			Require(!button.Enabled && !picker.Enabled && ((Button)Get(form, "start")).Enabled, "Paused controls");
+			ExpectButton(run, StopAction);
+			ExpectButton(button, "继续模拟", false);
+			Require(run.BackColor == Alert && !picker.Enabled && refreshes == 0, "Paused controls");
 			((Task)Call(form, "TickAt", 9000.0)).GetAwaiter().GetResult();
 			Require((int)Get(form, "current") == 15, "Advanced during pause");
+			send.SetResult(true);
+			Call(form, "UpdateAutoPauseButton");
+			ExpectButton(button, "继续模拟");
 			// Controlled result only. No Windows input is sent to any window.
 			int attempts = 0;
 			var reply = new TaskCompletionSource<PauseResult>();
@@ -216,30 +332,46 @@ internal static class WeChatPauseTests
 			var request = (Task)Call(form, "PauseMiniProgram", new IntPtr(123), 5.51, TwoPoints, fake);
 			((Task)Call(form, "PauseMiniProgram", new IntPtr(123), 5.51, TwoPoints, fake)).GetAwaiter().GetResult();
 			Require(attempts == 1, "Duplicate pause request");
+			ExpectButton(run, StopAction);
+			ExpectButton(button, "继续模拟", false);
 			var status = (Label)Get(form, "sampleResult");
 			if (scenario != "cancel")
 			{
 				reply.SetResult(new PauseResult(scenario == "confirm", "未确认。"));
 				Require(request.Wait(2000), "Pause response timeout");
 				Require(status.Text.Contains(scenario == "confirm" ? "已确认" : "手动核对"), "Pause feedback");
+				Require(status.ForeColor == (scenario == "confirm" ? Accent : Alert), "Pause feedback color");
+				ExpectButton(button, "继续模拟");
+				Require(refreshes == 0 && !clock.IsRunning && !timer.Enabled, "Resumed without a click");
+				Click(button);
+				Require(Get(form, "phase").ToString() == "Running" && refreshes == 1, "Resume did not start refresh once");
+				Require((double)Get(form, "elapsedBeforeResume") == 15 && timer.Enabled && clock.IsRunning, "Resume clock");
+				ExpectButton(button, "本轮已自动暂停", false);
+				Require(Get(form, "distanceGuard") == null, "Re-armed on resume");
+				ExpectButton(run, StopAction);
 			}
-			Call(form, "ResumeRun");
-			Require((double)Get(form, "elapsedBeforeResume") == 15 && timer.Enabled && clock.IsRunning, "Resume clock");
-			Require(!button.Enabled && Get(form, "distanceGuard") == null, "Re-armed on resume");
-			timer.Stop();
+			Set(form, "samplingRequested", true);
+			Set(form, "portal", null);
+			Click(run);
+			ExpectButton(run, "先登录门户");
+			ExpectButton(button, "自动暂停（关）", false);
+			Require(Get(form, "phase").ToString() == "Stopped" &&
+				!(bool)Get(form, "autoPauseUsed") && !timer.Enabled && !clock.IsRunning && picker.Enabled &&
+				Get(form, "feed") == null && Get(form, "runGuard") == null, "Stop reset");
 			if (scenario == "cancel")
 			{
-				Require(observed.IsCancellationRequested, "Pending action was not cancelled");
-				string resumed = status.Text;
+				Require(observed.IsCancellationRequested && Get(form, "pauseRequest") == null, "Previous pause still owns the refresh gate");
+				string stopped = status.Text;
+				Require(stopped.Contains("已停止刷新") && !stopped.Contains("正在核对"), "Stale pause message");
 				reply.SetResult(new PauseResult(true, "late"));
-				Require(request.Wait(2000) && status.Text == resumed, "Late action overwrote resumed UI");
+				Require(request.Wait(2000) && status.Text == stopped && refreshes == 0 && !timer.Enabled &&
+					Get(form, "phase").ToString() == "Stopped", "Late action changed stopped UI or started refresh");
 			}
-			Set(form, "portal", null);
 			Set(options, "Enabled", false);
-			((Task)Call(form, "StopRun", (object)null)).GetAwaiter().GetResult();
-			Require(!(bool)Get(form, "autoPauseUsed") && !timer.Enabled && picker.Enabled && Get(form, "runGuard") == null, "Stop reset");
+			Call(form, "ShowConfiguration", "");
 		}
-		Console.WriteLine("PASS opt in/out, single pause, " + scenario + ", resume without catch-up and stop reset");
+		Console.WriteLine("PASS opt in/out, single pause, " + scenario + ", " +
+			(scenario == "cancel" ? "stop during pending pause" : "resume without catch-up and stop reset"));
 	}
 
 	[STAThread]
@@ -254,6 +386,7 @@ internal static class WeChatPauseTests
 			using (var form = (Form)Create("BinhaiRun.RunWindow", options, false))
 			{
 				CheckCourses(form);
+				CheckRunButton(form, options);
 				CheckPause(form, options, "confirm");
 				CheckPause(form, options, "manual");
 				CheckPause(form, options, "cancel");

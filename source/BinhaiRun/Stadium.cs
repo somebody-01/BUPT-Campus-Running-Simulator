@@ -8,7 +8,7 @@ public static class Stadium
 	public const double LapMeters = 400.0;
 	private const double Corridor = 0.5;
 
-	// The first venue retains the original map registration, starting line,
+	// The first venue retains the original starting line,
 	// two control points and measured geometry. The other centres (WGS84)
 	// and long axes are estimates from aerial imagery, not surveyed check-ins.
 	private static readonly (string Name, RouteTemplate Route)[] Courses =
@@ -40,22 +40,6 @@ public static class Stadium
 
 	public static double Latitude => CreateTemplate().OriginLatitude;
 	public static double Longitude => CreateTemplate().OriginLongitude;
-
-	// These pixel coordinates apply only to the embedded Binhai map.
-	public const double CenterX = 323.705440934875;
-	public const double CenterY = 327.98166116256;
-	public const double MetersPerPixel = 0.6194262679060649;
-	private const double ScreenUpBearing = 0.038397243543875255;
-
-	public static double ScreenX(double east, double north)
-	{
-		return CenterX + (east * Math.Cos(ScreenUpBearing) - north * Math.Sin(ScreenUpBearing)) / MetersPerPixel;
-	}
-
-	public static double ScreenY(double east, double north)
-	{
-		return CenterY - (east * Math.Sin(ScreenUpBearing) + north * Math.Cos(ScreenUpBearing)) / MetersPerPixel;
-	}
 
 	private static RouteTemplate Track(double latitude, double longitude, double eastOfSouthDegrees, double straight)
 	{

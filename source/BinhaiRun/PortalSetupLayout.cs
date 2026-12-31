@@ -73,7 +73,7 @@ internal sealed partial class PortalSetupDialog
 	private static Label Caption(float size, bool bold = false) => new Label
 	{
 		AutoSize = true, Anchor = AnchorStyles.Left | AnchorStyles.Right, UseMnemonic = false,
-		Margin = new Padding(0, 4, 0, 4), Font = new Font("Microsoft YaHei UI", size, bold ? FontStyle.Bold : FontStyle.Regular),
+		Margin = new Padding(0, 7, 0, 7), Font = new Font("Microsoft YaHei UI", size, bold ? FontStyle.Bold : FontStyle.Regular),
 		ForeColor = bold ? AppTheme.Text : AppTheme.Muted, TextAlign = ContentAlignment.MiddleLeft
 	};
 
@@ -98,7 +98,7 @@ internal sealed partial class PortalSetupDialog
 		StartPosition = FormStartPosition.CenterParent;
 		MinimizeBox = false;
 		ShowInTaskbar = false;
-		ClientSize = new Size(650, advanced ? 612 : 430);
+		ClientSize = new Size(670, advanced ? 568 : 426);
 		MinimumSize = new Size(420, 355);
 		Padding = new Padding(18, 15, 18, 12);
 
@@ -108,7 +108,7 @@ internal sealed partial class PortalSetupDialog
 		{
 			strip.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 3f));
 			steps[i] = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Text = captions[i],
-				Font = new Font(Font, FontStyle.Bold), Margin = new Padding(i == 0 ? 0 : 3, 0, 0, 6) };
+				Font = new Font(Font, FontStyle.Bold), Margin = new Padding(i == 0 ? 0 : 8, 0, 0, 6) };
 			strip.Controls.Add(steps[i], i, 0);
 		}
 		var footer = Flow(next, close, again, toggle);
@@ -137,7 +137,7 @@ internal sealed partial class PortalSetupDialog
 			TextBox field = i == 0 ? user : password;
 			var label = Caption(10.5f, true);
 			label.Text = field.AccessibleName;
-			label.Margin = new Padding(0, 5, 10, 5);
+			label.Margin = new Padding(0, 8, 10, 8);
 			label.Anchor = AnchorStyles.Left;
 			account.Controls.Add(label, 0, i);
 			account.Controls.Add(field, 1, i);

@@ -8,11 +8,11 @@ internal sealed partial class PortalSetupDialog
 {
 	private readonly Label[] steps = new Label[3];
 	private readonly Label heading = Caption(16, true);
-	private readonly Label detail = Caption(10);
-	private readonly Label endpoint = Caption(10);
-	private readonly Label note = Caption(10);
-	private readonly Label addressHint = Caption(10);
-	private readonly Label routeHint = Caption(10);
+	private readonly Label detail = Caption(10.5f, true);
+	private readonly Label endpoint = Caption(10.5f, true);
+	private readonly Label note = Caption(10.5f, true);
+	private readonly Label addressHint = Caption(10.5f, true);
+	private readonly Label routeHint = Caption(10.5f, true);
 	private readonly TextBox address = Field("门户地址");
 	private readonly CheckBox manual = Option("手动填写本机地址", new Padding(0, 6, 8, 5));
 	private readonly TextBox user = Field("门户用户名");
@@ -135,7 +135,7 @@ internal sealed partial class PortalSetupDialog
 		for (int i = 0; i < 2; i++)
 		{
 			TextBox field = i == 0 ? user : password;
-			var label = Caption(10);
+			var label = Caption(10.5f, true);
 			label.Text = field.AccessibleName;
 			label.Margin = new Padding(0, 5, 10, 5);
 			label.Anchor = AnchorStyles.Left;

@@ -310,14 +310,15 @@ internal sealed class HelpDialog : Form
 		tabPage.Tag = text;
 		tabPage.Controls.Add(text);
 		topics.TabPages.Add(tabPage);
-		using (Font selectionFont = new Font(Font, FontStyle.Bold))
+		using (var selectionFont = new Font(Font.FontFamily, 11.5f, FontStyle.Bold))
+		using (var bodyFont = new Font(Font.FontFamily, 10.5f, FontStyle.Bold))
 		{
 			for (int i = 0; i < sections.Length; i += 2)
 			{
 				text.SelectionFont = selectionFont;
 				text.SelectionColor = AppTheme.Accent;
 				text.AppendText(sections[i] + Environment.NewLine);
-				text.SelectionFont = Font;
+				text.SelectionFont = bodyFont;
 				text.SelectionColor = text.ForeColor;
 				text.AppendText(sections[i + 1] + Environment.NewLine + Environment.NewLine);
 			}

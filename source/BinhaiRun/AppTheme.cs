@@ -8,19 +8,20 @@ namespace BinhaiRun;
 
 internal static class AppTheme
 {
-	internal static readonly Color Canvas = Color.FromArgb(14, 23, 34);
-	internal static readonly Color Panel = Color.FromArgb(20, 35, 51);
-	internal static readonly Color Surface = Color.FromArgb(29, 48, 67);
-	internal static readonly Color Edge = Color.FromArgb(53, 76, 97);
+	internal static readonly Color Canvas = Color.FromArgb(29, 24, 68);
+	internal static readonly Color Panel = Color.FromArgb(59, 50, 140);
+	internal static readonly Color Surface = Color.FromArgb(78, 50, 130);
+	internal static readonly Color Edge = Color.FromArgb(142, 108, 187);
 	internal static readonly Color Text = Color.White;
-	internal static readonly Color Muted = Color.FromArgb(237, 245, 251);
-	internal static readonly Color Accent = Color.FromArgb(86, 224, 194);
-	internal static readonly Color OnAccent = Color.FromArgb(10, 41, 37);
-	internal static readonly Color Warning = Color.FromArgb(255, 195, 124);
-	internal static readonly Color Alert = Color.FromArgb(255, 120, 129);
-	internal static readonly Color Route = Color.FromArgb(98, 187, 255);
-	internal static readonly Color Position = Color.FromArgb(255, 135, 69);
-	internal static readonly Color Disabled = Color.FromArgb(216, 228, 240);
+	internal static readonly Color Muted = Color.White;
+	internal static readonly Color Accent = Color.FromArgb(162, 205, 243);
+	internal static readonly Color OnAccent = Canvas;
+	internal static readonly Color Warning = Color.FromArgb(250, 230, 214);
+	internal static readonly Color Alert = Color.FromArgb(248, 199, 206);
+	internal static readonly Color Lavender = Color.FromArgb(182, 156, 210);
+	internal static readonly Color Route = Accent;
+	internal static readonly Color Position = Alert;
+	internal static readonly Color Disabled = Color.White;
 
 	[DllImport("dwmapi.dll")]
 	private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int data, int length);
@@ -51,7 +52,7 @@ internal static class AppTheme
 	}
 
 	internal static void StyleButton(Button button, bool primary = false) =>
-		SetButton(button, primary ? Accent : Color.FromArgb(183, 207, 226));
+		SetButton(button, primary ? Accent : Lavender);
 
 	internal static void SetButton(Button button, Color fill)
 	{
@@ -62,8 +63,8 @@ internal static class AppTheme
 		button.ForeColor = strong ? Canvas : Text;
 		button.FlatAppearance.BorderSize = 1;
 		button.FlatAppearance.BorderColor = strong ? fill : Edge;
-		button.FlatAppearance.MouseOverBackColor = strong ? ControlPaint.Light(fill, 0.28f) : Color.FromArgb(40, 65, 89);
-		button.FlatAppearance.MouseDownBackColor = strong ? ControlPaint.Dark(fill, 0.09f) : Color.FromArgb(22, 39, 56);
+		button.FlatAppearance.MouseOverBackColor = strong ? ControlPaint.Light(fill, 0.28f) : Surface;
+		button.FlatAppearance.MouseDownBackColor = strong ? ControlPaint.Dark(fill, 0.09f) : Canvas;
 		button.Paint -= DrawDisabledButton;
 		button.Paint += DrawDisabledButton;
 	}
@@ -74,7 +75,7 @@ internal static class AppTheme
 		var button = (Button)sender;
 		if (button.Enabled) return;
 		var r = button.ClientRectangle;
-		e.Graphics.Clear(Panel);
+		e.Graphics.Clear(Color.FromArgb(44, 37, 86));
 		ControlPaint.DrawBorder(e.Graphics, r, Edge, ButtonBorderStyle.Solid);
 		TextRenderer.DrawText(e.Graphics, button.Text, button.Font, r, Disabled,
 			TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis |

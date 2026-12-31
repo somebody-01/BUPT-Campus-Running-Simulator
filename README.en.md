@@ -32,7 +32,7 @@ Settings may show an HTTP entry such as `http://localhost:50080` while the app s
 
 Click the course name at the top of the right-hand panel. Choose **海南滨海体育场** (Binhai Stadium in Hainan, the default), **沙河运动场** (Shahe), **西土城运动场** (Xitucheng) or **海南游泳馆旁田径场** (the track beside the swimming pool in Hainan). Switching courses resets the route and updates the diagram on the left. The three additional tracks are approximations based on public maps. Their positions and shapes have not been verified against official surveys.
 
-All four courses use dark vector diagrams with the same track color, north at the top, south at the bottom and a **25 m** scale bar. As the legend shows, the **blue line** marks the route and the **orange dot** shows your current simulated position. Check the mini program for checkpoint locations and status.
+All four courses use dark vector diagrams with the same track color, north at the top, south at the bottom and a **25 m** scale bar. As the legend shows, the **blue line** marks the route and the **pink dot** shows your current simulated position. Check the mini program for checkpoint locations and status.
 
 Select the same course in the mini program yourself. The simulator only changes its own selection. You cannot switch courses while connecting, running, paused or waiting for location to return to normal. Click **停止预览** or **停止并恢复定位** and wait for it to finish before switching.
 
@@ -53,7 +53,7 @@ At the start of each session, the simulator picks and displays a random starting
 
 **To trigger a pause**, two consecutive readings from the same window must each show **more than 5.00 km and less than 6.00 km** and confirm all checkpoints. Exactly 5.00 or 6.00 km does not qualify.
 
-- **Missing checkpoints.** A red message shows which checkpoints are missing and how far away they are. In the mini program, hold **长按暂停**, click **继续跑步** (Resume) and check the status yourself. The simulator keeps monitoring. It never checks in for you or resumes a run in WeChat.
+- **Missing checkpoints.** A pink message shows which checkpoints are missing and how far away they are. In the mini program, hold **长按暂停**, click **继续跑步** (Resume) and check the status yourself. The simulator keeps monitoring. It never checks in for you or resumes a run in WeChat.
 - **Unreadable distance or uncertain checkpoint status.** Check that WeChat is still on the running page while the simulator retries. It must be able to verify at least two checkpoints and their individual statuses. Distance alone cannot trigger a pause. Refreshing cannot guarantee that missing checkpoints will register. Check the final distance and score in the mini program.
 - **Conditions met.** The simulator pauses its clock, movement and automatic refreshes. It rechecks the same running page, tries once to hold **长按暂停** and looks for both **继续跑步** and **结束跑步** (End run). If it cannot confirm the result, check WeChat and pause manually if necessary.
 

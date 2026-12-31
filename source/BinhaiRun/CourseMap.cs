@@ -20,11 +20,11 @@ internal sealed class CourseMap : Control
 	{
 		DoubleBuffered = true;
 		ResizeRedraw = true;
-		BackColor = AppTheme.Panel;
+		BackColor = Color.FromArgb(44, 37, 96);
 		ForeColor = AppTheme.Text;
 		Dock = DockStyle.Fill;
 		AccessibleName = "跑道示意图";
-		AccessibleDescription = "上北下南，蓝线表示跑道，橙点表示当前位置。打卡点以微信小程序为准。";
+		AccessibleDescription = "上北下南，蓝线表示跑道，粉色圆点表示当前位置。打卡点以微信小程序为准。";
 	}
 
 	private readonly struct View
@@ -75,20 +75,20 @@ internal sealed class CourseMap : Control
 			polygon[i] = view.Project(course[i].East, course[i].North);
 		using var loop = new GraphicsPath();
 		loop.AddClosedCurve(polygon);
-		using var edge = new Pen(Color.FromArgb(57, 85, 109), 21 * s);
-		using var lanes = new Pen(Color.FromArgb(36, 61, 83), 19.8f * s);
+		using var edge = new Pen(AppTheme.Edge, 21 * s);
+		using var lanes = new Pen(AppTheme.Panel, 19.8f * s);
 		g.DrawPath(edge, loop);
 		g.DrawPath(lanes, loop);
 
 		// Draw lane lines on the outside only. The lawn covers the inner half.
 		for (int i = 4; i > 0; --i)
 		{
-			using var line = new Pen(Color.FromArgb(69, 98, 121), (4 * i + .5f) * s);
+			using var line = new Pen(AppTheme.Edge, (4 * i + .5f) * s);
 			g.DrawPath(line, loop);
 			lanes.Width = (4 * i - .35f) * s;
 			g.DrawPath(lanes, loop);
 		}
-		using var turf = new SolidBrush(Color.FromArgb(24, 66, 66));
+		using var turf = new SolidBrush(AppTheme.Surface);
 		g.FillPath(turf, loop);
 
 		// Field markings follow the local direction of the straights, while
@@ -101,10 +101,10 @@ internal sealed class CourseMap : Control
 			double south = course[0].North - course[1].North;
 			g.RotateTransform((float)(-Math.Atan2(east, south) * 180 / Math.PI));
 			g.ScaleTransform(s, s);
-			using var stripe = new SolidBrush(Color.FromArgb(28, 76, 72));
+			using var stripe = new SolidBrush(Color.FromArgb(91, 63, 146));
 			for (int i = 0; i < 10; i += 2)
 				g.FillRectangle(stripe, -30, -48 + 9.6f * i, 60, 9.6f);
-			using var pitch = new Pen(Color.FromArgb(65, 116, 111), .55f);
+			using var pitch = new Pen(Color.FromArgb(160, AppTheme.Lavender), .55f);
 			g.DrawRectangle(pitch, -30, -48, 60, 96);
 			g.DrawLine(pitch, -30, 0, 30, 0);
 			g.DrawEllipse(pitch, -8, -8, 16, 16);
@@ -144,7 +144,7 @@ internal sealed class CourseMap : Control
 		}
 		var p = lap[Current];
 		Dot(g, p.X, p.Y, 14 * unit, Color.FromArgb(58, AppTheme.Position));
-		Dot(g, p.X, p.Y, 8 * unit, AppTheme.Text);
+		Dot(g, p.X, p.Y, 8 * unit, AppTheme.Canvas);
 		Dot(g, p.X, p.Y, 6 * unit, AppTheme.Position);
 	}
 
@@ -182,7 +182,7 @@ internal sealed class CourseMap : Control
 			scaleX = (width - bar) / 2;
 			baseline = footerY - 3 * u;
 		}
-		using var rule = new Pen(Color.FromArgb(169, 189, 207), Math.Max(1.5f, 1.7f * u));
+		using var rule = new Pen(AppTheme.Text, Math.Max(1.5f, 1.7f * u));
 		g.DrawLines(rule, new[] { new PointF(scaleX, baseline - 5 * u), new PointF(scaleX, baseline),
 			new PointF(scaleX + bar, baseline), new PointF(scaleX + bar, baseline - 5 * u) });
 		g.DrawString("25 m", body, muted, scaleX + bar / 2, baseline - 14 * u, middle);

@@ -21,8 +21,8 @@ internal static class WeChatPauseTests
 	private const string TwoPoints = "滨海打卡点1\n滨海打卡点2";
 	private const string ThreePoints = TwoPoints + "\n滨海打卡点3";
 	private const string StopAction = "停止并恢复定位";
-	private static readonly Color Alert = Color.FromArgb(255, 120, 129);
-	private static readonly Color Accent = Color.FromArgb(86, 224, 194);
+	private static readonly Color Alert = Color.FromArgb(248, 199, 206);
+	private static readonly Color Accent = Color.FromArgb(162, 205, 243);
 	private static Assembly app;
 	private static Type guardType;
 
@@ -167,7 +167,7 @@ internal static class WeChatPauseTests
 		Require(controls.Length == 1 && controls[0] == pause, "Missing auto-pause toggle");
 		Require(form.GetType().GetField("stop", Instance) == null && form.GetType().GetField("sample", Instance) == null,
 			"Separate stop or refresh button retained");
-		Require(form.BackColor == Color.FromArgb(14, 23, 34), "Dark window background");
+		Require(form.BackColor == Color.FromArgb(29, 24, 68), "Dark window background");
 		int refreshes = 0;
 		Set(form, "startRefresh", new Func<bool>(delegate { ++refreshes; return true; }));
 		// Reserve the loopback port without listening. Force map-only preview so a
@@ -205,7 +205,7 @@ internal static class WeChatPauseTests
 		((Button)Get(form, "setup")).Enabled = false;
 		SetPhase(form, "RestorePending");
 		ExpectButton(run, "重试恢复");
-		Require(run.BackColor == Color.FromArgb(255, 195, 124) && !picker.Enabled, "Restore warning and course lock");
+		Require(run.BackColor == Color.FromArgb(250, 230, 214) && !picker.Enabled, "Restore warning and course lock");
 		Click(run);
 		Require(Get(form, "phase").ToString() == "Stopped" && picker.Enabled && refreshes == 0, "Retry did not return to idle");
 		ExpectButton(run, "先登录门户");

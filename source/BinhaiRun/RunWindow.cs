@@ -171,7 +171,7 @@ internal sealed class RunWindow : Form
 	{
 		var block = new MetricPanel {
 			Dock = DockStyle.Fill, BackColor = AppTheme.Panel,
-			Margin = new Padding(3), Padding = new Padding(10, 5, 2, 4)
+			Margin = Padding.Empty, Padding = new Padding(10, 8, 3, 6)
 		};
 		value = Line("—", 16f, bold: true, Ink, 34);
 		block.Controls.Add(value);
@@ -215,12 +215,12 @@ internal sealed class RunWindow : Form
 		tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52f));
 		tableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 		base.Controls.Add(tableLayoutPanel);
-		map.Margin = new Padding(0, 0, 14, 0);
+		map.Margin = new Padding(0, 0, 10, 0);
 		tableLayoutPanel.Controls.Add(map, 0, 0);
 		Panel panel2 = new Panel
 		{
 			Dock = DockStyle.Fill,
-			Padding = new Padding(12, 0, 6, 0)
+			Margin = new Padding(10, 0, 0, 0)
 		};
 		tableLayoutPanel.Controls.Add(panel2, 1, 0);
 		Panel details = new Panel
@@ -233,7 +233,7 @@ internal sealed class RunWindow : Form
 		TableLayoutPanel tableLayoutPanel2 = new TableLayoutPanel
 		{
 			Dock = DockStyle.Top,
-			Height = 47,
+			Height = 40,
 			ColumnCount = 2,
 			RowCount = 1
 		};
@@ -265,8 +265,8 @@ internal sealed class RunWindow : Form
 		};
 		tableLayoutPanel2.Controls.Add(coursePicker, 0, 0);
 		Button button = Action("使用说明", primary: false);
-		button.Size = new Size(88, 32);
-		button.Margin = new Padding(6, 0, 0, 0);
+		button.Size = new Size(102, 38);
+		button.Margin = new Padding(9, 0, 0, 0);
 		button.Anchor = AnchorStyles.Right;
 		button.Click += delegate
 		{
@@ -277,14 +277,13 @@ internal sealed class RunWindow : Form
 		TableLayoutPanel tableLayoutPanel3 = new TableLayoutPanel
 		{
 			Dock = DockStyle.Top,
-			Height = 148,
+			Height = 168,
 			RowCount = 2,
 			ColumnCount = 3,
 			Margin = Padding.Empty
 		};
-		tableLayoutPanel3.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35f));
-		tableLayoutPanel3.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33f));
-		tableLayoutPanel3.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32f));
+		for (int column = 0; column < 3; column++)
+			tableLayoutPanel3.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 3f));
 		tableLayoutPanel3.RowStyles.Add(new RowStyle(SizeType.Percent, 50f));
 		tableLayoutPanel3.RowStyles.Add(new RowStyle(SizeType.Percent, 50f));
 		tableLayoutPanel3.Controls.Add(Metric("估算里程", out distance), 0, 0);
@@ -293,9 +292,16 @@ internal sealed class RunWindow : Form
 		tableLayoutPanel3.Controls.Add(Metric("估算当前配速", out pace), 0, 1);
 		tableLayoutPanel3.Controls.Add(Metric("估算平均配速", out averagePace), 1, 1);
 		tableLayoutPanel3.Controls.Add(Metric("上一圈用时", out previousLapTime), 2, 1);
+		foreach (Control cell in tableLayoutPanel3.Controls)
+		{
+			int column = tableLayoutPanel3.GetColumn(cell);
+			int row = tableLayoutPanel3.GetRow(cell);
+			// Even gutters between blocks, without padding at the outer edges.
+			cell.Margin = new Padding(column * 3, row * 5, (2 - column) * 3, (1 - row) * 5);
+		}
 		var distanceRow = new TableLayoutPanel
 		{
-			Dock = DockStyle.Top, Height = 52, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty
+			Dock = DockStyle.Top, Height = 54, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty
 		};
 		distanceRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 		distanceRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -315,12 +321,12 @@ internal sealed class RunWindow : Form
 		distanceStatus.Name = "WeChatDistanceStatus";
 		distanceStatus.AutoSize = true;
 		distanceStatus.Visible = false;
-		distanceStatus.Padding = new Padding(0, 2, 0, 6);
+		distanceStatus.Padding = new Padding(0, 1, 0, 9);
 		start = Action("开始模拟", primary: true);
 		start.Name = "RunToggle";
 		start.Font = Face(11.5f, bold: true);
 		start.Dock = DockStyle.Top;
-		start.Height = 46;
+		start.Height = 50;
 		start.Click += async delegate
 		{
 			if (closing || phase == Phase.Connecting || phase == Phase.Stopping) return;
@@ -339,8 +345,8 @@ internal sealed class RunWindow : Form
 		};
 		var configRow = new TableLayoutPanel
 		{
-			Dock = DockStyle.Top, Height = 48, ColumnCount = 2, RowCount = 1,
-			Padding = new Padding(0, 5, 0, 5), Margin = Padding.Empty
+			Dock = DockStyle.Top, Height = 54, ColumnCount = 2, RowCount = 1,
+			Padding = new Padding(0, 9, 0, 5), Margin = Padding.Empty
 		};
 		configRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
 		configRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
@@ -359,14 +365,14 @@ internal sealed class RunWindow : Form
 		advanced.Click += delegate { OpenQuickSetup(false, true); };
 		configRow.Controls.Add(setup, 0, 0);
 		configRow.Controls.Add(advanced, 1, 0);
-		coords = Line("", 10f, bold: true, Muted, 37);
+		coords = Line("", 10f, bold: true, Muted, 44);
 		systemStatus = Line("", 10f, bold: true, Ink, 25);
 		output = Line("", 10f, bold: true, Muted, 23);
 		verification = Line(SettingsSummary(), 10f, bold: true, Muted, 42);
 		sampleResult = Line("", 10f, bold: true, Muted, 36);
 		verification.AutoSize = (sampleResult.AutoSize = true);
-		verification.Padding = new Padding(0, 4, 0, 5);
-		sampleResult.Padding = new Padding(0, 7, 0, 12);
+		verification.Padding = new Padding(0, 7, 0, 5);
+		sampleResult.Padding = new Padding(0, 10, 0, 14);
 		details.ClientSizeChanged += delegate
 		{
 			Size size = new Size(Math.Max(1, details.ClientSize.Width - details.Padding.Horizontal), 0);
@@ -376,9 +382,17 @@ internal sealed class RunWindow : Form
 			distanceStatus.MaximumSize = size;
 		};
 		sampler.Changed += SamplerChanged;
-		previousRun = Line("", 10f, bold: true, Muted, 48);
+		previousRun = Line("", 10f, bold: true, Muted, 32);
 		previousRun.Visible = false;
 		previousRun.AutoEllipsis = true;
+		var statusPanel = new MetricPanel
+		{
+			Dock = DockStyle.Top, BackColor = AppTheme.Panel,
+			Padding = new Padding(14, 9, 14, 10), Height = 107
+		};
+		statusPanel.Controls.Add(output);
+		statusPanel.Controls.Add(systemStatus);
+		statusPanel.Controls.Add(Line("定位状态", 12f, bold: true, Ink, 34));
 		Control[] array =
 		{
 			configRow,
@@ -389,16 +403,26 @@ internal sealed class RunWindow : Form
 			coords,
 			start,
 			sampleResult,
-			new Panel { Height = 1, Dock = DockStyle.Top, BackColor = AppTheme.DisabledEdge },
-			Line("定位状态", 13f, bold: true, Ink, 42),
-			systemStatus,
-			output,
+			statusPanel,
 			previousRun
 		};
 		for (int num3 = array.Length - 1; num3 >= 0; num3--)
 		{
 			details.Controls.Add(array[num3]);
 		}
+		// Keep the top bar and status block aligned with the track. On short
+		// screens retain a readable grid and let the existing viewport scroll.
+		details.Layout += delegate
+		{
+			int u(int pixels) => (int)Math.Round(pixels * DeviceDpi / 96.0);
+			int fixedHeight = configRow.Height + distanceRow.Height + coords.Height +
+				start.Height + sampleResult.Height + statusPanel.Height;
+			if (verification.Visible || !Visible) fixedHeight += verification.Height;
+			if (distanceStatus.Text.Length > 0) fixedHeight += distanceStatus.Height;
+			if (previousRun.Text.Length > 0) fixedHeight += previousRun.Height;
+			int preferred = Math.Max(u(152), Math.Min(u(208), details.ClientSize.Height - fixedHeight));
+			if (tableLayoutPanel3.Height != preferred) tableLayoutPanel3.Height = preferred;
+		};
 		timer.Interval = 45;
 		timer.Tick += async delegate
 		{

@@ -2,6 +2,14 @@
 
 [English](#english) · [发布流程](RELEASING.md) · [Release process](RELEASING.md#english)
 
+## [v1.0.4](https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases/tag/v1.0.4) · 2026-12-31
+
+- 主窗口右侧面板顶部可切换海南滨海体育场、沙河运动场、西土城运动场和海南游泳馆旁田径场。新增三处采用参考公开地图绘制的近似跑道和示意图。请先结束当前模拟或预览，并在小程序里自行选择对应跑区。
+- 新增可选的 **自动暂停**。每轮在估算里程 5.01 至 5.89 公里之间随机选定识别起点。只有连续两次从同一微信「BUPT智慧体育」窗口读到 **公里数大于 5.00 且小于 6.00**、全部点位已打卡，才暂停模拟和刷新，并尝试一次长按小程序的暂停按钮、核对结果。无法确认时请手动核对。
+- 漏点时用红字提示点号和距离，请在小程序中手动暂停再继续。模拟器不会按估算里程暂停，也不会自动补卡、继续跑步、结束或提交。点 **继续模拟** 只恢复模拟器，本轮不再自动暂停。
+- 通过 Windows 安装向导安装的 v1.0.0 至 v1.0.3 均可直接升级到 v1.0.4。先结束模拟，确认定位恢复并退出程序。升级沿用原目录和安装范围，保留用户文件、快捷方式和个人设置。
+- 修复从旧版升级后再卸载时，部分未修改的快捷方式可能残留的问题。卸载仍会保留用户改动过的快捷方式。
+
 ## [v1.0.3](https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases/tag/v1.0.3) · 2026-12-22
 
 - **一键配置** 和 **高级设置** 共用地址、账号和连接状态。窗口区分 Windows 里的 HTTP 入口与实际登录的 HTTPS 地址，手动选择会在验证后保存。
@@ -36,6 +44,14 @@
 ## English
 
 **BUPT Campus Running Simulator · Changelog**
+
+### [v1.0.4](https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases/tag/v1.0.4) · 2026-12-31
+
+- Choose Binhai Stadium in Hainan, Shahe, Xitucheng or the track beside the swimming pool in Hainan from the top of the right-hand panel. The three additional tracks and diagrams are approximations based on public maps. Stop the current simulation or preview before switching, and select the same course in the mini program yourself.
+- Added optional **auto-pause**. In each session the simulator starts checking WeChat at a random estimated distance between 5.01 and 5.89 km. Two consecutive readings from the same **BUPT智慧体育** window must both show **more than 5.00 km and less than 6.00 km** and confirm all checkpoints. The simulator then pauses movement and refreshes, tries once to hold the pause button and checks the result. If unconfirmed, check WeChat manually.
+- A red warning shows missing checkpoint numbers and distances. Pause and resume manually in the mini program. The estimate alone never triggers a pause. The simulator never checks in for you or resumes, finishes or submits a run in WeChat. **继续模拟** resumes just the simulator, without another automatic pause in that session.
+- The Windows setup wizard can upgrade v1.0.0 through v1.0.3 directly to v1.0.4. End the simulation, confirm that normal location has returned and quit the app. Setup keeps your installation folder and scope, files, shortcuts and preferences.
+- Fixed an issue where uninstalling after an upgrade could leave unchanged shortcuts behind. The uninstaller still keeps shortcuts you modified.
 
 ### [v1.0.3](https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases/tag/v1.0.3) · 2026-12-22
 

@@ -18,6 +18,7 @@ internal sealed class RunWindow : Form
 		Ready,
 		Connecting,
 		Running,
+		Paused,
 		Stopping,
 		Stopped,
 		PortFailed,
@@ -33,10 +34,15 @@ internal sealed class RunWindow : Form
 	private static readonly Color Muted = Color.FromArgb(73, 95, 88);
 
 	private static readonly Color Teal = Color.FromArgb(16, 100, 82);
+	private static readonly Color Alert = Color.FromArgb(180, 28, 28);
 
 	private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
 	private readonly CourseMap map = new CourseMap();
+
+	private readonly ComboBox coursePicker;
+	private readonly Label courseSummary;
+	private readonly Label mapLegend;
 
 	private readonly Label distance;
 
@@ -67,6 +73,18 @@ internal sealed class RunWindow : Form
 	private readonly Button stop;
 
 	private readonly Button sample;
+
+	private readonly Button autoPause;
+	private readonly Label distanceStatus;
+	private WeChatPauseGuard distanceGuard;
+	private WeChatPauseGuard runGuard;
+	private CancellationTokenSource distanceRead;
+	private CancellationTokenSource pauseRequest;
+	private double recognitionStartKm;
+	private string missingCheckpointNotice = "";
+	private double nextDistanceRead;
+	private double elapsedBeforeResume;
+	private bool autoPauseUsed;
 
 	private readonly Button setup;
 	private readonly Button advanced;
@@ -214,10 +232,10 @@ internal sealed class RunWindow : Form
 			Margin = new Padding(0, 0, 14, 0),
 			BackColor = Color.FromArgb(246, 247, 241)
 		};
-		Label label = Line("  蓝线  跑道     橙点  当前位置     黑标  检测点", 9f, bold: false, Muted, 31);
-		label.Dock = DockStyle.Bottom;
+		mapLegend = Line("", 9f, bold: false, Muted, 31);
+		mapLegend.Dock = DockStyle.Bottom;
 		panel.Controls.Add(map);
-		panel.Controls.Add(label);
+		panel.Controls.Add(mapLegend);
 		tableLayoutPanel.Controls.Add(panel, 0, 0);
 		Panel panel2 = new Panel
 		{
@@ -242,9 +260,29 @@ internal sealed class RunWindow : Form
 		tableLayoutPanel2.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 		tableLayoutPanel2.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 		tableLayoutPanel2.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
-		Label label2 = Line("滨海体育场", 22f, bold: true, Ink, 47);
-		label2.Dock = DockStyle.Fill;
-		tableLayoutPanel2.Controls.Add(label2, 0, 0);
+		coursePicker = new ComboBox
+		{
+			Name = "CoursePicker", AccessibleName = "选择跑区",
+			DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat,
+			Font = Face(14.5f, bold: true), ForeColor = Ink, BackColor = Color.White,
+			Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = Padding.Empty
+		};
+		coursePicker.Items.AddRange(Stadium.Names);
+		coursePicker.SelectedIndex = Stadium.SelectedIndex;
+		coursePicker.SelectedIndexChanged += delegate
+		{
+			if (coursePicker.SelectedIndex == Stadium.SelectedIndex) return;
+			if (!coursePicker.Enabled || closing || coursePicker.SelectedIndex < 0)
+			{
+				coursePicker.SelectedIndex = Stadium.SelectedIndex;
+				return;
+			}
+			Stadium.SelectedIndex = coursePicker.SelectedIndex;
+			NewCourse();
+			regenerate = false;
+			UpdateView();
+		};
+		tableLayoutPanel2.Controls.Add(coursePicker, 0, 0);
 		Button button = Action("使用说明", primary: false);
 		button.Size = new Size(88, 32);
 		button.Margin = new Padding(6, 0, 0, 0);
@@ -274,6 +312,29 @@ internal sealed class RunWindow : Form
 		tableLayoutPanel3.Controls.Add(Metric("估算当前配速", out pace), 0, 1);
 		tableLayoutPanel3.Controls.Add(Metric("估算平均配速", out averagePace), 1, 1);
 		tableLayoutPanel3.Controls.Add(Metric("上一圈用时", out previousLapTime), 2, 1);
+		var distanceRow = new TableLayoutPanel
+		{
+			Dock = DockStyle.Top, Height = 46, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty
+		};
+		distanceRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+		distanceRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+		distanceRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+		courseSummary = Line("", 10f, bold: false, Muted, 32);
+		courseSummary.Dock = DockStyle.Fill;
+		distanceRow.Controls.Add(courseSummary, 0, 0);
+		autoPause = Action("自动暂停（关）", primary: false);
+		autoPause.Name = "WeChatAutoPause";
+		autoPause.Width = 156;
+		autoPause.Anchor = AnchorStyles.Right;
+		autoPause.Margin = Padding.Empty;
+		autoPause.AccessibleDescription = "开始模拟后可启用。达到本轮随机起点才读取微信跑步页，里程和打卡都达标后暂停模拟并尝试长按小程序的暂停按钮。";
+		autoPause.Click += delegate { ToggleAutoPause(); };
+		distanceRow.Controls.Add(autoPause, 1, 0);
+		distanceStatus = Line("", 9.5f, bold: true, Teal, 28);
+		distanceStatus.Name = "WeChatDistanceStatus";
+		distanceStatus.AutoSize = true;
+		distanceStatus.Visible = false;
+		distanceStatus.Padding = new Padding(0, 2, 0, 6);
 		FlowLayoutPanel flowLayoutPanel = new FlowLayoutPanel
 		{
 			Dock = DockStyle.Top,
@@ -292,6 +353,11 @@ internal sealed class RunWindow : Form
 		stop.Enabled = false;
 		start.Click += async delegate
 		{
+			if (phase == Phase.Paused)
+			{
+				ResumeRun();
+				return;
+			}
 			if (options.NeedsLogin)
 			{
 				OpenQuickSetup(false);
@@ -318,7 +384,11 @@ internal sealed class RunWindow : Form
 		advanced = Action("高级设置", primary: false);
 		advanced.Width = 120;
 		setup.Click += delegate { OpenQuickSetup(false); };
-		setup.EnabledChanged += delegate { advanced.Enabled = setup.Enabled; };
+		setup.EnabledChanged += delegate
+		{
+			advanced.Enabled = setup.Enabled;
+			coursePicker.Enabled = setup.Enabled && !closing;
+		};
 		advanced.Click += delegate { OpenQuickSetup(false, true); };
 		flowLayoutPanel2.Controls.AddRange(new Control[] { setup, advanced });
 		coords = Line("", 9f, bold: false, Muted, 28);
@@ -335,6 +405,7 @@ internal sealed class RunWindow : Form
 			Label label3 = sampleResult;
 			Size maximumSize = (verification.MaximumSize = size);
 			label3.MaximumSize = maximumSize;
+			distanceStatus.MaximumSize = size;
 		};
 		sampler.Changed += SamplerChanged;
 		previousRun = Line("", 9f, bold: false, Muted, 48);
@@ -344,7 +415,8 @@ internal sealed class RunWindow : Form
 		{
 			flowLayoutPanel2,
 			verification,
-			Line("连续跑步 · 每圈 400 米", 10.5f, bold: false, Muted, 32),
+			distanceRow,
+			distanceStatus,
 			tableLayoutPanel3,
 			coords,
 			flowLayoutPanel,
@@ -363,7 +435,7 @@ internal sealed class RunWindow : Form
 		timer.Interval = 45;
 		timer.Tick += async delegate
 		{
-			await TickAt(clock.Elapsed.TotalSeconds);
+			await TickAt(elapsedBeforeResume + clock.Elapsed.TotalSeconds);
 		};
 		NewCourse();
 		ShowConfiguration("");
@@ -436,7 +508,10 @@ internal sealed class RunWindow : Form
 		{
 			randomNumberGenerator.GetBytes(array);
 		}
-		stream = Trajectory.CreateContinuous(Stadium.CreateTemplate(), BitConverter.ToInt32(array, 0), 0.545);
+		RouteTemplate route = Stadium.CreateTemplate();
+		mapLegend.Text = "  蓝线  跑道     橙点  当前位置     " + (Stadium.SelectedIndex == 0 ? "黑标  检测点" : "上北下南");
+		courseSummary.Text = "连续跑步 · 每圈 " + route.TargetLapMeters.ToString("0.#", Inv) + " 米";
+		stream = Trajectory.CreateContinuous(route, BitConverter.ToInt32(array, 0), MiniProgramPositionRate);
 		lapFixes = stream.NextLap();
 		lastLapSeconds = 0;
 		current = 0;
@@ -458,6 +533,7 @@ internal sealed class RunWindow : Form
 	private void ShowConfiguration(string message)
 	{
 		phase = Phase.Ready;
+		UpdateAutoPauseButton();
 		UpdateView();
 		previousRun.Visible = previousRun.Text.Length != 0;
 		bool needsLogin = options.NeedsLogin;
@@ -577,6 +653,11 @@ internal sealed class RunWindow : Form
 		feed = server;
 		startingFeed = null;
 		phase = Phase.Running;
+		elapsedBeforeResume = 0;
+		autoPauseUsed = false;
+		recognitionStartKm = WeChatPauseGuard.DrawStartKm();
+		UpdateAutoPauseButton();
+		if (options.Enabled) DistanceMessage(RecognitionThreshold() + " · 自动暂停未开启");
 		samplingRequested = false;
 		sampleResult.Text = options.Enabled ? "等小程序定位到操场，点“开始乐跑”。计时开始后再回到这里。" : previewWithoutFeed ? "正在预览路线。本机 GPS 输出端口不可用，仅显示地图。" : "正在预览路线，只输出本机 NMEA 数据。";
 		sampleResult.ForeColor = Muted;
@@ -590,12 +671,14 @@ internal sealed class RunWindow : Form
 		anchor = DateTime.UtcNow;
 		clock.Restart();
 		Publish(lapFixes[0]);
-		if (options.Enabled)
-		{
-			windowsConnection = new WindowsConnection(Nearest);
-			windowsConnection.Start();
-		}
+		if (options.Enabled) StartReadback();
 		UpdateView();
+	}
+
+	private void StartReadback()
+	{
+		windowsConnection = new WindowsConnection(Nearest);
+		windowsConnection.Start();
 	}
 
 	private void Publish(TrackFix fix)
@@ -611,6 +694,7 @@ internal sealed class RunWindow : Form
 
 	private async Task TickAt(double elapsedSeconds)
 	{
+		if (phase == Phase.Paused) return;
 		if (feed == null)
 		{
 			if (startingFeed != null)
@@ -665,14 +749,249 @@ internal sealed class RunWindow : Form
 					return;
 				}
 				lastPortalReadbackUtc = DateTime.UtcNow;
+				if (phase == Phase.Paused)
+				{
+					start.Enabled = !closing;
+					return;
+				}
+				// After a pause, wait for the first new confirmed fix before
+				// checking Windows so no stale samples count as a live connection.
+				if (windowsConnection == null) StartReadback();
 				sampler.PositionReady((long)fix.Seconds);
 			}
 		}
+		UpdateView();
+		CheckAutoPause();
+	}
+
+	private void UpdateAutoPauseButton()
+	{
+		bool armed = distanceGuard != null;
+		autoPause.Enabled = options.Enabled && phase == Phase.Running && !closing && !autoPauseUsed;
+		autoPause.Text = autoPauseUsed ? "本轮已自动暂停" :
+			armed ? "自动暂停（开）" : "自动暂停（关）";
+		autoPause.BackColor = armed ? Teal : Color.White;
+		autoPause.ForeColor = armed ? Color.White : Ink;
+	}
+
+	private string RecognitionThreshold() => "本轮识别起点 " + recognitionStartKm.ToString("0.00", Inv) + " 公里";
+
+	private void DistanceMessage(string message, bool warning = false)
+	{
+		distanceStatus.ForeColor = warning ? Alert : Teal;
+		distanceStatus.Text = message;
+		distanceStatus.Visible = message.Length != 0;
+	}
+
+	private void DisableAutoPause()
+	{
+		distanceGuard?.Interrupt();
+		distanceGuard = null;
+		missingCheckpointNotice = "";
+		distanceRead?.Cancel();
+		UpdateAutoPauseButton();
+		DistanceMessage("");
+	}
+
+	private void ToggleAutoPause()
+	{
+		if (!autoPause.Enabled) return;
+		if (distanceGuard != null)
+		{
+			DisableAutoPause();
+			DistanceMessage(RecognitionThreshold() + " · 自动暂停未开启");
+			return;
+		}
+		runGuard ??= new WeChatPauseGuard();
+		distanceGuard = runGuard;
+		nextDistanceRead = 0;
+		UpdateAutoPauseButton();
+		DistanceMessage(RecognitionThreshold() + "。估算到点后读取微信，全部达标才尝试长按暂停。");
+		CheckAutoPause();
+	}
+
+	private async void CheckAutoPause()
+	{
+		var guard = distanceGuard;
+		if (guard == null || distanceRead != null || closing || phase != Phase.Running ||
+			clock.Elapsed.TotalSeconds < nextDistanceRead ||
+			!WeChatPauseGuard.CanRead(EstimatedKilometres(lapFixes[current].DistanceMeters), recognitionStartKm))
+			return;
+
+		using var read = new CancellationTokenSource();
+		distanceRead = read;
+		double started = clock.Elapsed.TotalSeconds;
+		if (nextDistanceRead == 0) DistanceMessage("正在识别微信里程，达标后尝试长按小程序“暂停”…");
+		(IntPtr Window, double? Kilometres, string Message, int? RemainingPoints,
+			string CheckpointMessage, string MissingIds, string CheckpointKey) result;
+		try
+		{
+			result = await WeChatDistanceReader.ReadAsync(read.Token, guard.PointScope);
+		}
+		catch (Exception)
+		{
+			result = (IntPtr.Zero, null, "未读到微信里程，请保持小程序跑步页可见。", null, "", null, null);
+		}
+		finally
+		{
+			distanceRead = null;
+		}
+		// Turning the button off, stopping, or starting another run invalidates
+		// even a successful read that was already queued on the UI thread.
+		if (read.IsCancellationRequested || IsDisposed || Disposing || closing ||
+			phase != Phase.Running || guard != distanceGuard) return;
+		double now = clock.Elapsed.TotalSeconds;
+		nextDistanceRead = now + 1.5;
+		if (now - started > 5)
+			result = (IntPtr.Zero, null, "微信里程读数已过期。", null, "", null, null);
+		// Explicitly missing points can never constitute a complete reading.
+		int? remaining = result.RemainingPoints;
+		if (remaining == 0 && !string.IsNullOrWhiteSpace(result.MissingIds)) remaining = null;
+		var decision = guard.Observe(result.Window, result.Kilometres, now, remaining, result.CheckpointKey);
+		ApplyDistance(decision, result.Kilometres, result.Message, result.CheckpointMessage, result.MissingIds);
+		if (decision == WeChatPauseGuard.Result.Pause)
+			await PauseMiniProgram(result.Window, result.Kilometres.Value, result.CheckpointKey,
+				(w, km, key, token) => WeChatDistanceReader.PauseAsync(w, km, key, token, guard.PointScope));
+	}
+
+	private void ApplyDistance(WeChatPauseGuard.Result result, double? km, string message, string points, string missingIds)
+	{
+		string reading = "微信里程 " + km.GetValueOrDefault().ToString("0.00", Inv) + " 公里";
+		// Even a partial snapshot can contain an explicit missing point. Only
+		// show points paired with a missing state in this snapshot. Carry the
+		// warning across an unavailable reading while the user pauses manually.
+		if (result == WeChatPauseGuard.Result.MissingPoints || result == WeChatPauseGuard.Result.UnknownPoints ||
+			result == WeChatPauseGuard.Result.IncompleteSet || result == WeChatPauseGuard.Result.Unreadable)
+		{
+			if (!string.IsNullOrWhiteSpace(missingIds))
+			{
+				string missing = string.IsNullOrWhiteSpace(points) ? "未打卡点 " + missingIds : points;
+				missingCheckpointNotice = missing + "。请在小程序中手动长按暂停，再继续跑步。" + Environment.NewLine;
+			}
+			else if (result != WeChatPauseGuard.Result.Unreadable || missingIds != null)
+			{
+				missingCheckpointNotice = "";
+			}
+		}
+		switch (result)
+		{
+		case WeChatPauseGuard.Result.Unreadable:
+			DistanceMessage(missingCheckpointNotice + (string.IsNullOrWhiteSpace(message) ? "未读到微信里程。" : message) +
+				" 正在重试，模拟继续。", true);
+			break;
+		case WeChatPauseGuard.Result.UnknownPoints:
+			DistanceMessage(missingCheckpointNotice + reading + "，未确认打卡状态。请核对小程序，暂不自动暂停。", true);
+			break;
+		case WeChatPauseGuard.Result.IncompleteSet:
+			DistanceMessage(missingCheckpointNotice + reading + "，打卡点名单不完整或变化。请核对微信，暂不自动暂停。", true);
+			break;
+		case WeChatPauseGuard.Result.MissingPoints:
+			DistanceMessage(missingCheckpointNotice + reading + " · 等待全部打卡", true);
+			break;
+		case WeChatPauseGuard.Result.Tracking:
+			missingCheckpointNotice = "";
+			DistanceMessage(reading + " · 已全部打卡，等待超过 5 公里");
+			break;
+		case WeChatPauseGuard.Result.Confirming:
+			missingCheckpointNotice = "";
+			DistanceMessage(reading + " · 已全部打卡，正在再次确认…");
+			break;
+		case WeChatPauseGuard.Result.Pause:
+			PauseRun(reading);
+			break;
+		case WeChatPauseGuard.Result.TooLate:
+		case WeChatPauseGuard.Result.WindowChanged:
+		case WeChatPauseGuard.Result.Inconsistent:
+			DisableAutoPause();
+			string reason = result == WeChatPauseGuard.Result.TooLate ? "微信读数已达 6 公里" :
+				result == WeChatPauseGuard.Result.WindowChanged ? "微信窗口已切换" : "微信里程变化异常";
+			string warning = reason + "，自动暂停已关闭。模拟继续，请核对跑步页。";
+			if (result != WeChatPauseGuard.Result.WindowChanged && !string.IsNullOrWhiteSpace(missingIds))
+			{
+				string missing = string.IsNullOrWhiteSpace(points) ? "未打卡点 " + missingIds : points;
+				warning += Environment.NewLine + missing + "。请在小程序中手动长按暂停，再继续跑步。";
+			}
+			DistanceMessage(warning, true);
+			break;
+		}
+	}
+
+	private void PauseRun(string reading)
+	{
+		phase = Phase.Paused;
+		timer.Stop();
+		clock.Stop();
+		autoPauseUsed = true;
+		DisableAutoPause();
+		sampler.Stop();
+		sample.Enabled = false;
+		windowsConnection?.Dispose();
+		windowsConnection = null;
+		start.Text = "继续模拟";
+		start.Enabled = pendingSend.IsCompleted;
+		DistanceMessage(reading + " · 模拟已自动暂停");
+		verification.Text = "暂停期间保留定位覆盖。点“结束模拟并恢复定位”可结束本轮。";
+		sampleResult.Text = "已停止刷新，正在核对微信跑步页并尝试长按“暂停”…";
+		UpdateView();
+	}
+
+	private async Task PauseMiniProgram(IntPtr window, double triggerKm, string checkpointKey,
+		Func<IntPtr, double, string, CancellationToken, Task<(bool Confirmed, string Message)>> pause)
+	{
+		if (pauseRequest != null || closing || phase != Phase.Paused) return;
+		using var request = new CancellationTokenSource();
+		pauseRequest = request;
+		(bool Confirmed, string Message) result;
+		try
+		{
+			result = await pause(window, triggerKm, checkpointKey, request.Token);
+		}
+		catch (Exception)
+		{
+			result = (false, "未确认微信小程序已暂停。");
+		}
+		finally
+		{
+			pauseRequest = null;
+			if (!closing && !IsDisposed && !Disposing && phase == Phase.Running)
+				sample.Enabled = options.Enabled;
+		}
+		if (request.IsCancellationRequested || closing || IsDisposed || Disposing || phase != Phase.Paused) return;
+		if (!result.Confirmed)
+			DistanceMessage(distanceStatus.Text + "，微信未确认暂停，请手动核对。", true);
+		sampleResult.ForeColor = result.Confirmed ? Teal : Alert;
+		sampleResult.Text = result.Confirmed ? "已确认微信小程序暂停。继续时请在小程序内另行操作。" :
+			result.Message + " 请手动核对微信是否已暂停，不会自动重试。";
+	}
+
+	private void ResumeRun()
+	{
+		if (closing || feed == null || !pendingSend.IsCompleted) return;
+		pauseRequest?.Cancel();
+		// Restart the stopwatch at the last displayed fix, not at wall-clock
+		// time, so a long pause never advances the track on the next tick.
+		elapsedBeforeResume = lapFixes[current].Seconds;
+		anchor = DateTime.UtcNow.AddSeconds(-elapsedBeforeResume);
+		history.Clear();
+		phase = Phase.Running;
+		start.Text = "开始模拟";
+		start.Enabled = false;
+		sample.Enabled = pauseRequest == null;
+		verification.Text = "已继续模拟，本轮不再自动暂停。";
+		sampleResult.ForeColor = Muted;
+		sampleResult.Text = "请在微信小程序内自行继续跑步。如需刷新，请重新点上面的按钮。";
+		DistanceMessage("");
+		clock.Restart();
+		timer.Start();
 		UpdateView();
 	}
 
 	private void Shutdown()
 	{
+		pauseRequest?.Cancel();
+		autoPauseUsed = false;
+		DisableAutoPause();
+		runGuard = null;
 		timer.Stop();
 		clock.Stop();
 		if (windowsConnection != null)
@@ -737,10 +1056,11 @@ internal sealed class RunWindow : Form
 			previousRun.Text = string.Format(Inv, "上轮估算 {0:F2} 公里 · {1} · {2}", EstimatedKilometres(trackFix.DistanceMeters), DurationText((long)trackFix.Seconds), reason ?? "手动停止");
 			previousRun.Visible = false;
 		}
+		phase = Phase.Stopping;
 		Shutdown();
+		start.Enabled = false;
 		stop.Enabled = false;
 		sample.Enabled = false;
-		phase = Phase.Stopping;
 		UpdateOutput();
 		bool ok = await ReleasePortal();
 		start.Enabled = ok;
@@ -819,7 +1139,7 @@ internal sealed class RunWindow : Form
 
 	private void ToggleSampling()
 	{
-		if (!options.Enabled || feed == null || portal == null || closing)
+		if (phase != Phase.Running || !options.Enabled || feed == null || portal == null || closing || pauseRequest != null)
 		{
 			return;
 		}
@@ -864,6 +1184,10 @@ internal sealed class RunWindow : Form
 		{
 			switch (phase)
 			{
+			case Phase.Paused:
+				systemStatus.Text = "模拟已暂停，尚未恢复系统定位";
+				text = "结束模拟后才会恢复定位";
+				break;
 			case Phase.Connecting:
 				text = "正在连接，等待首点回读";
 				break;

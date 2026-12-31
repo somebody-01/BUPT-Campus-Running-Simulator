@@ -1,0 +1,35 @@
+{
+  "base": "v1.0.2",
+  "releases": {
+    "v1.0.2": {
+      "inventory_sha256": "95c2b602ef8ed3c36732dbd1a2a79c92e02406a9f3f59e9416133f9636451556",
+      "changes": {},
+      "setup_sha256": "331ff7daceb6ba6357bd1086aeccec241fe406f68d91eee7a04a176d69660a15"
+    },
+    "v1.0.0": {
+      "setup_sha256": "65f2fc9b1bfc0605d1993e564022b62a2c68673b1fed53149396f13f00b08cf7",
+      "inventory_sha256": "39f200afd16f310f89964e9af600780fd84faa0b279c5e4927bac18098edce48",
+      "changes": {
+        "Uninstall.exe": "dfdd2e56b3f7edc5ece8fffdd7dff5b7f11f74f9b225e37ece7e306cb145ad2d",
+        "北邮校园跑模拟器.exe": "6e2a69b6c4e3f764a49bfc1b272499a5c43d4a44bdb176354e84a90ff71d68b3"
+      }
+    },
+    "v1.0.1": {
+      "setup_sha256": "be222bf71017209cf6fd912dfa7e5b2006f35823becbd83522b8c98120da7cac",
+      "inventory_sha256": "2a79d62c5d963c6ed63199e099940b641f72492650e152662c7ec37004c330fb",
+      "changes": {
+        "Uninstall.exe": "14675d4236480c1395a552b74d4a527210a69aeeeebf32ff6673f0af211b17c8",
+        "北邮校园跑模拟器.exe": "c5a610db89fa16b6286c69ceb49f86d951eb4b0c746ead49bec03afb03cb492d"
+      }
+    },
+    "v1.0.3": {
+      "setup_sha256": "5756a48c86326398afd23486a6f3059fd60386c27106f4ee30ac3a3b540bbd19",
+      "inventory_sha256": "cd45f01d978d70134b9746c5b65d36042b73e907f65c7edd5b5abb1cea564d88",
+      "changes": {
+        "Uninstall.exe": "1cebb3a4fc78f8e4c18a62913e70068e326ede6fd7961d9a66920e0d6df1250d",
+        "北邮校园跑模拟器.exe": "631dd09af87b43b549894845ededd31135d24f56d892278125604a6e84cfb37c"
+      }
+    }
+  },
+  "id": "BUPTRunSimulator"
+}

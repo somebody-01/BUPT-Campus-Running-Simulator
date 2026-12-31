@@ -61,7 +61,6 @@
     <Compile Include="Properties\AssemblyInfo.cs" />
     <None Include="app.ico" />
     <None Include="app.manifest" />
-    <EmbeddedResource Include="stadium.png" LogicalName="stadium.png" />
     <EmbeddedResource Include="PortalSetup.ps1" LogicalName="PortalSetup.ps1" />
     <EmbeddedResource Include="PortalDeveloperMode.cab" LogicalName="PortalDeveloperMode.cab" />
     <EmbeddedResource Include="PortalWebDriver.cab" LogicalName="PortalWebDriver.cab" />

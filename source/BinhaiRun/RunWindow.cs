@@ -29,12 +29,10 @@ internal sealed class RunWindow : Form
 
 	private const double MiniProgramPositionRate = 0.545;
 
-	private static readonly Color Ink = Color.FromArgb(26, 49, 46);
-
-	private static readonly Color Muted = Color.FromArgb(73, 95, 88);
-
-	private static readonly Color Teal = Color.FromArgb(16, 100, 82);
-	private static readonly Color Alert = Color.FromArgb(180, 28, 28);
+	private static readonly Color Ink = AppTheme.Text;
+	private static readonly Color Muted = AppTheme.Muted;
+	private static readonly Color Teal = AppTheme.Accent;
+	private static readonly Color Alert = AppTheme.Alert;
 
 	private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -42,7 +40,6 @@ internal sealed class RunWindow : Form
 
 	private readonly ComboBox coursePicker;
 	private readonly Label courseSummary;
-	private readonly Label mapLegend;
 
 	private readonly Label distance;
 
@@ -70,9 +67,7 @@ internal sealed class RunWindow : Form
 
 	private readonly Button start;
 
-	private readonly Button stop;
-
-	private readonly Button sample;
+	private readonly Func<bool> startRefresh;
 
 	private readonly Button autoPause;
 	private readonly Label distanceStatus;
@@ -88,8 +83,6 @@ internal sealed class RunWindow : Form
 
 	private readonly Button setup;
 	private readonly Button advanced;
-	private const string SampleAction = "点击「开始乐跑」后点这里";
-	private const string EndAction = "结束模拟并恢复定位";
 
 	private readonly HomeSampler sampler = new HomeSampler();
 
@@ -167,28 +160,23 @@ internal sealed class RunWindow : Form
 		button.Text = value;
 		button.AutoSize = false;
 		button.Size = new Size(116, 37);
-		button.FlatStyle = FlatStyle.Flat;
-		button.BackColor = (primary ? Teal : Color.White);
-		button.ForeColor = (primary ? Color.White : Ink);
-		button.Font = Face(10f, bold: true);
+		button.Font = Face(10.5f, bold: true);
 		button.Margin = new Padding(0, 0, 8, 0);
 		button.Cursor = Cursors.Hand;
-		button.UseVisualStyleBackColor = false;
-		Button button2 = button;
-		button2.FlatAppearance.BorderColor = (primary ? Teal : Color.FromArgb(192, 207, 198));
-		return button2;
+		AppTheme.StyleButton(button, primary);
+		return button;
 	}
 
 	private static Panel Metric(string caption, out Label value)
 	{
-		Panel panel = new Panel();
-		panel.Dock = DockStyle.Fill;
-		panel.Margin = Padding.Empty;
-		Panel panel2 = panel;
-		value = Line("—", 17f, bold: true, Ink, 36);
-		panel2.Controls.Add(value);
-		panel2.Controls.Add(Line(caption, 9f, bold: false, Muted, 23));
-		return panel2;
+		var block = new Panel {
+			Dock = DockStyle.Fill, BackColor = AppTheme.Panel,
+			Margin = new Padding(1), Padding = new Padding(8, 6, 2, 4)
+		};
+		value = Line("—", 16f, bold: true, Ink, 34);
+		block.Controls.Add(value);
+		block.Controls.Add(Line(caption, 10f, bold: true, Muted, 23));
+		return block;
 	}
 
 	internal RunWindow(PortalOptions startup, bool resume = false)
@@ -206,7 +194,8 @@ internal sealed class RunWindow : Form
 			if (!bounds.Contains(Bounds)) Location = new Point(Math.Max(bounds.X, Math.Min(Left, bounds.Right - Width)), Math.Max(bounds.Y, Math.Min(Top, bounds.Bottom - Height)));
 		};
 		base.StartPosition = FormStartPosition.CenterScreen;
-		BackColor = Color.White;
+		AppTheme.ApplyWindow(this);
+		startRefresh = () => sampler.Start(out _, resume: autoPauseUsed);
 		Font = Face(9.5f, bold: false);
 		using (Icon icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath))
 		{
@@ -226,17 +215,8 @@ internal sealed class RunWindow : Form
 		tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52f));
 		tableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 		base.Controls.Add(tableLayoutPanel);
-		Panel panel = new Panel
-		{
-			Dock = DockStyle.Fill,
-			Margin = new Padding(0, 0, 14, 0),
-			BackColor = Color.FromArgb(246, 247, 241)
-		};
-		mapLegend = Line("", 9f, bold: false, Muted, 31);
-		mapLegend.Dock = DockStyle.Bottom;
-		panel.Controls.Add(map);
-		panel.Controls.Add(mapLegend);
-		tableLayoutPanel.Controls.Add(panel, 0, 0);
+		map.Margin = new Padding(0, 0, 14, 0);
+		tableLayoutPanel.Controls.Add(map, 0, 0);
 		Panel panel2 = new Panel
 		{
 			Dock = DockStyle.Fill,
@@ -260,11 +240,12 @@ internal sealed class RunWindow : Form
 		tableLayoutPanel2.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 		tableLayoutPanel2.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 		tableLayoutPanel2.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
-		coursePicker = new ComboBox
+		AppTheme.ThemeScrollbars(details);
+		coursePicker = new CourseSelector
 		{
 			Name = "CoursePicker", AccessibleName = "选择跑区",
 			DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat,
-			Font = Face(14.5f, bold: true), ForeColor = Ink, BackColor = Color.White,
+			Font = Face(14f, bold: true), ForeColor = Ink, BackColor = AppTheme.Surface,
 			Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = Padding.Empty
 		};
 		coursePicker.Items.AddRange(Stadium.Names);
@@ -296,7 +277,7 @@ internal sealed class RunWindow : Form
 		TableLayoutPanel tableLayoutPanel3 = new TableLayoutPanel
 		{
 			Dock = DockStyle.Top,
-			Height = 139,
+			Height = 148,
 			RowCount = 2,
 			ColumnCount = 3,
 			Margin = Padding.Empty
@@ -314,12 +295,12 @@ internal sealed class RunWindow : Form
 		tableLayoutPanel3.Controls.Add(Metric("上一圈用时", out previousLapTime), 2, 1);
 		var distanceRow = new TableLayoutPanel
 		{
-			Dock = DockStyle.Top, Height = 46, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty
+			Dock = DockStyle.Top, Height = 52, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty
 		};
 		distanceRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 		distanceRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 		distanceRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
-		courseSummary = Line("", 10f, bold: false, Muted, 32);
+		courseSummary = Line("", 10f, bold: true, Muted, 32);
 		courseSummary.Dock = DockStyle.Fill;
 		distanceRow.Controls.Add(courseSummary, 0, 0);
 		autoPause = Action("自动暂停（关）", primary: false);
@@ -330,32 +311,22 @@ internal sealed class RunWindow : Form
 		autoPause.AccessibleDescription = "开始模拟后可启用。达到本轮随机起点才读取微信跑步页，里程和打卡都达标后暂停模拟并尝试长按小程序的暂停按钮。";
 		autoPause.Click += delegate { ToggleAutoPause(); };
 		distanceRow.Controls.Add(autoPause, 1, 0);
-		distanceStatus = Line("", 9.5f, bold: true, Teal, 28);
+		distanceStatus = Line("", 10f, bold: true, Teal, 28);
 		distanceStatus.Name = "WeChatDistanceStatus";
 		distanceStatus.AutoSize = true;
 		distanceStatus.Visible = false;
 		distanceStatus.Padding = new Padding(0, 2, 0, 6);
-		FlowLayoutPanel flowLayoutPanel = new FlowLayoutPanel
-		{
-			Dock = DockStyle.Top,
-			Height = 48,
-			WrapContents = false,
-			Padding = new Padding(0, 5, 0, 0)
-		};
 		start = Action("开始模拟", primary: true);
-		sample = Action(SampleAction, primary: false);
-		sample.Enabled = false;
-		sample.Click += delegate
-		{
-			ToggleSampling();
-		};
-		stop = Action(EndAction, primary: false);
-		stop.Enabled = false;
+		start.Name = "RunToggle";
+		start.Font = Face(11.5f, bold: true);
+		start.Dock = DockStyle.Top;
+		start.Height = 46;
 		start.Click += async delegate
 		{
-			if (phase == Phase.Paused)
+			if (closing || phase == Phase.Connecting || phase == Phase.Stopping) return;
+			if (phase == Phase.Running || phase == Phase.Paused || phase == Phase.RestorePending)
 			{
-				ResumeRun();
+				await StopRun();
 				return;
 			}
 			if (options.NeedsLogin)
@@ -366,23 +337,19 @@ internal sealed class RunWindow : Form
 			pendingStart = StartRun();
 			await pendingStart;
 		};
-		stop.Click += async delegate
+		var configRow = new TableLayoutPanel
 		{
-			await StopRun();
+			Dock = DockStyle.Top, Height = 48, ColumnCount = 2, RowCount = 1,
+			Padding = new Padding(0, 5, 0, 5), Margin = Padding.Empty
 		};
-		start.Width = 148;
-		stop.Width = 185;
-		flowLayoutPanel.Controls.AddRange(new Control[] { start, stop });
-		sample.Dock = DockStyle.Top;
-		sample.Height = 42;
-		var flowLayoutPanel2 = new FlowLayoutPanel
-		{
-			Dock = DockStyle.Top, Height = 48, WrapContents = false, Padding = new Padding(0, 5, 0, 0)
-		};
-		setup = Action("一键配置", primary: !options.Enabled);
-		setup.Width = 148;
+		configRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+		configRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+		configRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+		setup = Action("一键配置", primary: false);
 		advanced = Action("高级设置", primary: false);
-		advanced.Width = 120;
+		setup.Dock = advanced.Dock = DockStyle.Fill;
+		setup.Margin = new Padding(0, 0, 4, 0);
+		advanced.Margin = new Padding(4, 0, 0, 0);
 		setup.Click += delegate { OpenQuickSetup(false); };
 		setup.EnabledChanged += delegate
 		{
@@ -390,12 +357,13 @@ internal sealed class RunWindow : Form
 			coursePicker.Enabled = setup.Enabled && !closing;
 		};
 		advanced.Click += delegate { OpenQuickSetup(false, true); };
-		flowLayoutPanel2.Controls.AddRange(new Control[] { setup, advanced });
-		coords = Line("", 9f, bold: false, Muted, 28);
+		configRow.Controls.Add(setup, 0, 0);
+		configRow.Controls.Add(advanced, 1, 0);
+		coords = Line("", 10f, bold: true, Muted, 37);
 		systemStatus = Line("", 10f, bold: true, Ink, 25);
-		output = Line("", 9f, bold: false, Muted, 23);
-		verification = Line(SettingsSummary(), 9.5f, bold: false, Muted, 42);
-		sampleResult = Line("先开始模拟。等小程序的跑步计时开始，再点上面的按钮。", 9.5f, bold: false, Muted, 36);
+		output = Line("", 10f, bold: true, Muted, 23);
+		verification = Line(SettingsSummary(), 10f, bold: true, Muted, 42);
+		sampleResult = Line("", 10f, bold: true, Muted, 36);
 		verification.AutoSize = (sampleResult.AutoSize = true);
 		verification.Padding = new Padding(0, 4, 0, 5);
 		sampleResult.Padding = new Padding(0, 7, 0, 12);
@@ -408,21 +376,20 @@ internal sealed class RunWindow : Form
 			distanceStatus.MaximumSize = size;
 		};
 		sampler.Changed += SamplerChanged;
-		previousRun = Line("", 9f, bold: false, Muted, 48);
+		previousRun = Line("", 10f, bold: true, Muted, 48);
 		previousRun.Visible = false;
 		previousRun.AutoEllipsis = true;
 		Control[] array =
 		{
-			flowLayoutPanel2,
+			configRow,
 			verification,
 			distanceRow,
 			distanceStatus,
 			tableLayoutPanel3,
 			coords,
-			flowLayoutPanel,
-			sample,
+			start,
 			sampleResult,
-			new Panel { Height = 1, Dock = DockStyle.Top, BackColor = Color.FromArgb(215, 225, 218) },
+			new Panel { Height = 1, Dock = DockStyle.Top, BackColor = AppTheme.Edge },
 			Line("定位状态", 13f, bold: true, Ink, 42),
 			systemStatus,
 			output,
@@ -509,7 +476,6 @@ internal sealed class RunWindow : Form
 			randomNumberGenerator.GetBytes(array);
 		}
 		RouteTemplate route = Stadium.CreateTemplate();
-		mapLegend.Text = "  蓝线  跑道     橙点  当前位置     " + (Stadium.SelectedIndex == 0 ? "黑标  检测点" : "上北下南");
 		courseSummary.Text = "连续跑步 · 每圈 " + route.TargetLapMeters.ToString("0.#", Inv) + " 米";
 		stream = Trajectory.CreateContinuous(route, BitConverter.ToInt32(array, 0), MiniProgramPositionRate);
 		lapFixes = stream.NextLap();
@@ -537,27 +503,39 @@ internal sealed class RunWindow : Form
 		UpdateView();
 		previousRun.Visible = previousRun.Text.Length != 0;
 		bool needsLogin = options.NeedsLogin;
-		start.Text = needsLogin ? "先登录门户" : (options.Enabled ? "开始模拟" : "只看路线");
-		stop.Text = options.Enabled ? EndAction : "停止预览";
-		bool needsSetup = !options.Enabled || needsLogin;
-		setup.BackColor = needsSetup ? Teal : Color.White;
-		setup.ForeColor = needsSetup ? Color.White : Ink;
-		start.BackColor = needsSetup ? Color.White : Teal;
-		start.ForeColor = needsSetup ? Ink : Color.White;
+		UpdateRunButton();
+		AppTheme.StyleButton(setup);
 		verification.Visible = true;
 		verification.ForeColor = Muted;
 		verification.Text = string.IsNullOrEmpty(message) ? SettingsSummary() : message;
-		sample.Visible = options.Enabled && !needsLogin;
 		sampleResult.ForeColor = Muted;
 		sampleResult.Text = needsLogin ? "登录后可开始模拟。只想预览时，点“高级设置”里的“只看路线”。" :
-			!options.Enabled ? "预览只在本机输出轨迹，不会更改 Windows 定位。" :
-			"先点“开始模拟”。小程序开始计时后，再点上面的按钮。";
+			!options.Enabled ? "点击预览，再按同一按钮即可停止。" :
+			"开始模拟后，微信进入跑步页时会自动刷新。";
+	}
+
+	// One action owns the session. Stopping remains available while paused,
+	// including when WeChat has not yet acknowledged a pause attempt.
+	private void UpdateRunButton()
+	{
+		bool active = phase == Phase.Running || phase == Phase.Paused;
+		bool retry = phase == Phase.RestorePending;
+		start.Enabled = !closing && phase != Phase.Connecting && phase != Phase.Stopping;
+		start.Text = phase switch
+		{
+			Phase.Connecting => "正在启动…",
+			Phase.Stopping => options.Enabled ? "正在恢复定位…" : "正在停止预览…",
+			Phase.RestorePending => "重试恢复",
+			Phase.Running or Phase.Paused => options.Enabled ? "停止并恢复定位" : "停止预览",
+			_ => options.NeedsLogin ? "先登录门户" : options.Enabled ? "开始模拟" : "只看路线"
+		};
+		AppTheme.SetButton(start, retry ? AppTheme.Warning : active ? AppTheme.Alert : AppTheme.Accent);
 	}
 
 	private string SettingsSummary()
 	{
 		if (!options.Enabled)
-			return "只看路线时，不会更改 Windows 定位。要发送位置，请点“一键配置”。";
+			return "预览不改变定位。要开始模拟，请先点“一键配置”。";
 		if (options.SavedSecretUnreadable)
 			return "登录信息需要更新。请点“先登录门户”重新核对本机地址并登录。";
 		if (options.NeedsLogin)
@@ -579,9 +557,9 @@ internal sealed class RunWindow : Form
 		}
 		previousRun.Visible = previousRun.Text.Length != 0;
 		verification.Visible = true;
-		start.Text = options.Enabled ? "开始模拟" : "只看路线";
 		externalOverride = false;
 		phase = Phase.Connecting;
+		UpdateRunButton();
 		lastPortalReadbackUtc = DateTime.MinValue;
 		UpdateView();
 		bool previewWithoutFeed = false;
@@ -599,8 +577,9 @@ internal sealed class RunWindow : Form
 		{
 			server.Dispose();
 			phase = Phase.PortFailed;
+			UpdateRunButton();
 			UpdateOutput();
-			verification.ForeColor = Color.FromArgb(145, 75, 24);
+			verification.ForeColor = AppTheme.Warning;
 			verification.Text = "无法打开本机 GPS 输出端口 29471。";
 			MessageBox.Show(this, "无法打开本机 GPS 输出端口 29471。\n" + ex.GetBaseException().Message, "启动失败", MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
 			return;
@@ -608,7 +587,6 @@ internal sealed class RunWindow : Form
 		startingFeed = server;
 		timer.Start();
 		UpdateOutput();
-		start.Enabled = false;
 		setup.Enabled = false;
 		if (options.Enabled)
 		{
@@ -633,19 +611,18 @@ internal sealed class RunWindow : Form
 				startingFeed = null;
 				phase = Phase.StartFailed;
 				UpdateOutput();
-				verification.ForeColor = Color.FromArgb(145, 75, 24);
+				verification.ForeColor = AppTheme.Warning;
 				verification.Text = portal?.SavedPeerChanged == true
 					? "设备门户证书已变化。请点“一键配置”重新核对并登录。"
 					: "门户连接失败，请点“一键配置”检查。" + startError.Message;
 				bool ok = await ReleasePortal();
-				stop.Enabled = !ok;
-				start.Enabled = ok;
 				setup.Enabled = ok;
 				if (!ok)
 				{
 					phase = Phase.RestorePending;
 					UpdateOutput();
 				}
+				UpdateRunButton();
 				return;
 			}
 		}
@@ -659,19 +636,21 @@ internal sealed class RunWindow : Form
 		UpdateAutoPauseButton();
 		if (options.Enabled) DistanceMessage(RecognitionThreshold() + " · 自动暂停未开启");
 		samplingRequested = false;
-		sampleResult.Text = options.Enabled ? "等小程序定位到操场，点“开始乐跑”。计时开始后再回到这里。" : previewWithoutFeed ? "正在预览路线。本机 GPS 输出端口不可用，仅显示地图。" : "正在预览路线，只输出本机 NMEA 数据。";
+		sampleResult.Text = options.Enabled ? "等待微信进入跑步页…" : previewWithoutFeed ? "正在预览路线。本机 GPS 输出端口不可用，仅显示示意图。" : "正在预览路线，只输出本机 NMEA 数据。";
 		sampleResult.ForeColor = Muted;
 		verification.ForeColor = Muted;
 		verification.Text = (options.Enabled ? ("起点已确认，正在向 " + options.Address + " 发送轨迹。") : "正在预览，未向 Windows 发送位置。连接前先点“停止预览”。");
-		start.Enabled = false;
-		stop.Enabled = true;
-		sample.Enabled = options.Enabled;
+		UpdateRunButton();
 		map.HasStarted = true;
 		history.Clear();
 		anchor = DateTime.UtcNow;
 		clock.Restart();
 		Publish(lapFixes[0]);
-		if (options.Enabled) StartReadback();
+		if (options.Enabled)
+		{
+			StartReadback();
+			BeginRefresh();
+		}
 		UpdateView();
 	}
 
@@ -694,7 +673,7 @@ internal sealed class RunWindow : Form
 
 	private async Task TickAt(double elapsedSeconds)
 	{
-		if (phase == Phase.Paused) return;
+		if (phase == Phase.Paused || phase == Phase.Stopping || closing) return;
 		if (feed == null)
 		{
 			if (startingFeed != null)
@@ -737,7 +716,7 @@ internal sealed class RunWindow : Form
 						string reason = active.SavedPeerChanged ? "门户证书已变化，请重新点“一键配置”核对。" : "发送中断。" + sendError.GetBaseException().Message;
 						if (await StopRun(reason))
 						{
-							verification.ForeColor = Color.FromArgb(145, 75, 24);
+							verification.ForeColor = AppTheme.Warning;
 							verification.Visible = true;
 							verification.Text = reason;
 						}
@@ -751,7 +730,7 @@ internal sealed class RunWindow : Form
 				lastPortalReadbackUtc = DateTime.UtcNow;
 				if (phase == Phase.Paused)
 				{
-					start.Enabled = !closing;
+					UpdateAutoPauseButton();
 					return;
 				}
 				// After a pause, wait for the first new confirmed fix before
@@ -767,11 +746,13 @@ internal sealed class RunWindow : Form
 	private void UpdateAutoPauseButton()
 	{
 		bool armed = distanceGuard != null;
-		autoPause.Enabled = options.Enabled && phase == Phase.Running && !closing && !autoPauseUsed;
-		autoPause.Text = autoPauseUsed ? "本轮已自动暂停" :
+		bool resume = phase == Phase.Paused;
+		autoPause.Enabled = options.Enabled && !closing && (resume
+			? pendingSend.IsCompleted && pauseRequest == null
+			: phase == Phase.Running && !autoPauseUsed);
+		autoPause.Text = resume ? "继续模拟" : autoPauseUsed ? "本轮已自动暂停" :
 			armed ? "自动暂停（开）" : "自动暂停（关）";
-		autoPause.BackColor = armed ? Teal : Color.White;
-		autoPause.ForeColor = armed ? Color.White : Ink;
+		AppTheme.StyleButton(autoPause, armed || resume);
 	}
 
 	private string RecognitionThreshold() => "本轮识别起点 " + recognitionStartKm.ToString("0.00", Inv) + " 公里";
@@ -796,6 +777,11 @@ internal sealed class RunWindow : Form
 	private void ToggleAutoPause()
 	{
 		if (!autoPause.Enabled) return;
+		if (phase == Phase.Paused)
+		{
+			ResumeRun();
+			return;
+		}
 		if (distanceGuard != null)
 		{
 			DisableAutoPause();
@@ -844,6 +830,11 @@ internal sealed class RunWindow : Form
 		nextDistanceRead = now + 1.5;
 		if (now - started > 5)
 			result = (IntPtr.Zero, null, "微信里程读数已过期。", null, "", null, null);
+		if (result.Window != IntPtr.Zero && !sampler.MatchesWindow(result.Window))
+		{
+			ApplyDistance(WeChatPauseGuard.Result.WindowChanged, null, "", "", null);
+			return;
+		}
 		// Explicitly missing points can never constitute a complete reading.
 		int? remaining = result.RemainingPoints;
 		if (remaining == 0 && !string.IsNullOrWhiteSpace(result.MissingIds)) remaining = null;
@@ -924,13 +915,11 @@ internal sealed class RunWindow : Form
 		autoPauseUsed = true;
 		DisableAutoPause();
 		sampler.Stop();
-		sample.Enabled = false;
 		windowsConnection?.Dispose();
 		windowsConnection = null;
-		start.Text = "继续模拟";
-		start.Enabled = pendingSend.IsCompleted;
+		UpdateRunButton();
 		DistanceMessage(reading + " · 模拟已自动暂停");
-		verification.Text = "暂停期间保留定位覆盖。点“结束模拟并恢复定位”可结束本轮。";
+		verification.Text = "暂停期间保留定位覆盖。点“停止并恢复定位”可结束本轮。";
 		sampleResult.Text = "已停止刷新，正在核对微信跑步页并尝试长按“暂停”…";
 		UpdateView();
 	}
@@ -942,6 +931,7 @@ internal sealed class RunWindow : Form
 		using var request = new CancellationTokenSource();
 		pauseRequest = request;
 		(bool Confirmed, string Message) result;
+		UpdateAutoPauseButton();
 		try
 		{
 			result = await pause(window, triggerKm, checkpointKey, request.Token);
@@ -952,9 +942,11 @@ internal sealed class RunWindow : Form
 		}
 		finally
 		{
-			pauseRequest = null;
-			if (!closing && !IsDisposed && !Disposing && phase == Phase.Running)
-				sample.Enabled = options.Enabled;
+			if (pauseRequest == request)
+			{
+				pauseRequest = null;
+				if (!closing && !IsDisposed && !Disposing) UpdateAutoPauseButton();
+			}
 		}
 		if (request.IsCancellationRequested || closing || IsDisposed || Disposing || phase != Phase.Paused) return;
 		if (!result.Confirmed)
@@ -966,29 +958,31 @@ internal sealed class RunWindow : Form
 
 	private void ResumeRun()
 	{
-		if (closing || feed == null || !pendingSend.IsCompleted) return;
-		pauseRequest?.Cancel();
+		if (phase != Phase.Paused || closing || feed == null || !pendingSend.IsCompleted || pauseRequest != null) return;
 		// Restart the stopwatch at the last displayed fix, not at wall-clock
 		// time, so a long pause never advances the track on the next tick.
 		elapsedBeforeResume = lapFixes[current].Seconds;
 		anchor = DateTime.UtcNow.AddSeconds(-elapsedBeforeResume);
 		history.Clear();
 		phase = Phase.Running;
-		start.Text = "开始模拟";
-		start.Enabled = false;
-		sample.Enabled = pauseRequest == null;
+		UpdateRunButton();
+		UpdateAutoPauseButton();
 		verification.Text = "已继续模拟，本轮不再自动暂停。";
 		sampleResult.ForeColor = Muted;
-		sampleResult.Text = "请在微信小程序内自行继续跑步。如需刷新，请重新点上面的按钮。";
+		sampleResult.Text = "请在小程序中手动继续跑步。恢复计时后将自动刷新。";
 		DistanceMessage("");
 		clock.Restart();
 		timer.Start();
+		BeginRefresh();
 		UpdateView();
 	}
 
 	private void Shutdown()
 	{
-		pauseRequest?.Cancel();
+		// Detach before cancellation so a late callback cannot block a new run.
+		var pendingPause = pauseRequest;
+		pauseRequest = null;
+		pendingPause?.Cancel();
 		autoPauseUsed = false;
 		DisableAutoPause();
 		runGuard = null;
@@ -1040,10 +1034,9 @@ internal sealed class RunWindow : Form
 		}
 		catch (Exception ex2)
 		{
-			verification.ForeColor = Color.FromArgb(145, 75, 24);
+			verification.ForeColor = AppTheme.Warning;
 			verification.Visible = true;
 			verification.Text = "未确认恢复系统定位。请点“重试恢复”，或在 " + options.Address + " 的 Location 页检查 Override。" + ex2.Message;
-			stop.Text = "重试恢复";
 			return false;
 		}
 	}
@@ -1058,19 +1051,10 @@ internal sealed class RunWindow : Form
 		}
 		phase = Phase.Stopping;
 		Shutdown();
-		start.Enabled = false;
-		stop.Enabled = false;
-		sample.Enabled = false;
+		UpdateRunButton();
 		UpdateOutput();
 		bool ok = await ReleasePortal();
-		start.Enabled = ok;
 		setup.Enabled = ok;
-		stop.Enabled = !ok;
-		if (ok)
-		{
-			stop.Text = options.Enabled ? EndAction : "停止预览";
-		}
-		start.Text = options.Enabled ? "再跑一次" : "再次预览";
 		if (!ok)
 		{
 			phase = Phase.RestorePending;
@@ -1083,6 +1067,7 @@ internal sealed class RunWindow : Form
 		{
 			phase = Phase.Stopped;
 		}
+		UpdateRunButton();
 		UpdateView();
 		previousRun.Visible = previousRun.Text.Length != 0;
 		if (ok)
@@ -1092,10 +1077,11 @@ internal sealed class RunWindow : Form
 			verification.Text = externalOverride ? "坐标已由其他会话更改。本轮已停止，保留其他会话的定位覆盖。" :
 				options.Enabled ? "已停止发送，已确认本轮定位覆盖结束。" : "预览已结束。";
 		}
-		if (!samplingRequested)
-		{
-			sampleResult.Text = options.Enabled ? "本轮没有刷新小程序。" : "已停止预览，未更改 Windows 定位。";
-		}
+		// Stopping an already paused sampler raises no second Changed event.
+		// Never leave a previous "checking WeChat" message on a stopped run.
+		sampleResult.ForeColor = Muted;
+		sampleResult.Text = !options.Enabled ? "已停止预览，未更改 Windows 定位。" :
+			samplingRequested ? "已停止刷新 · 共刷新 " + sampler.ClickCount + " 次" : "本轮没有刷新小程序。";
 		return ok;
 	}
 
@@ -1114,6 +1100,7 @@ internal sealed class RunWindow : Form
 			if (!(await StopRun()) && MessageBox.Show(this, "设备门户未确认关闭位置覆盖。仍要退出吗？可在设备门户的 Location 页面手动关闭 Override。", "系统定位恢复未确认", MessageBoxButtons.YesNo, MessageBoxIcon.Exclamation) != DialogResult.Yes)
 			{
 				closing = false;
+				UpdateRunButton();
 				return;
 			}
 			allowClose = true;
@@ -1137,28 +1124,15 @@ internal sealed class RunWindow : Form
 		return result;
 	}
 
-	private void ToggleSampling()
+	private void BeginRefresh()
 	{
-		if (phase != Phase.Running || !options.Enabled || feed == null || portal == null || closing || pauseRequest != null)
-		{
-			return;
-		}
-		if (sampler.Running)
-		{
-			sampler.Stop();
-			return;
-		}
-		samplingRequested = true;
-		if (!sampler.Start(out var message))
-		{
-			sampleResult.ForeColor = Color.FromArgb(145, 75, 24);
-			sampleResult.Text = message;
-		}
+		if (phase != Phase.Running || !options.Enabled || feed == null || portal == null ||
+			closing || pauseRequest != null || sampler.Running) return;
+		samplingRequested = startRefresh();
 	}
 
 	private void SamplerChanged()
 	{
-		sample.Text = sampler.Running ? "只停止刷新（模拟继续）" : SampleAction;
 		sampleResult.ForeColor = (sampler.Running ? Teal : Muted);
 		sampleResult.Text = sampler.Status;
 	}

@@ -2,6 +2,15 @@
 
 [English](#english) · [发布流程](RELEASING.md) · [Release process](RELEASING.md#english)
 
+## [v1.0.5](https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases/tag/v1.0.5) · 2026-12-31
+
+- 主窗口、程序内的配置窗口和使用说明统一使用暗紫色界面。放大加粗说明文字，启用的按钮使用深色字，跑步时跑区框显示锁图标和“已锁定”。
+- 四个跑区的左侧预览都改用矢量跑道示意图。海南滨海体育场移除了旧截图和过时的黑色检测点标记。各跑区的路线和跑动方向保持不变。
+- 示意图统一上北下南，配有 **25 米** 比例尺和图形图例。四处跑道颜色一致，**蓝线** 表示跑步路线，**粉色圆点** 表示当前模拟位置。
+- 点 **开始模拟** 后，在微信小程序里自行点 **开始乐跑**。模拟器会等待跑步页出现并自动定时刷新。若无法自动绑定小房子图标，按提示把鼠标停在小程序左上角的图标上约 5 秒即可。
+- 再点同一主按钮 **停止并恢复定位**，即可一起停止刷新和模拟，恢复 Windows 定位。自动暂停后，原开关变为 **继续模拟**，主按钮仍可直接停止。模拟器不会替你在微信里继续、结束或提交。路线预览也用同一按钮开始和停止。
+- 通过 Windows 安装向导安装的 v1.0.0 至 v1.0.4 均可直接升级到 v1.0.5。先结束模拟，确认定位恢复并退出程序。升级沿用原目录和安装范围，保留用户文件、快捷方式和个人设置。
+
 ## [v1.0.4](https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases/tag/v1.0.4) · 2026-12-31
 
 - 主窗口右侧面板顶部可切换海南滨海体育场、沙河运动场、西土城运动场和海南游泳馆旁田径场。新增三处采用参考公开地图绘制的近似跑道和示意图。请先结束当前模拟或预览，并在小程序里自行选择对应跑区。
@@ -44,6 +53,15 @@
 ## English
 
 **BUPT Campus Running Simulator · Changelog**
+
+### [v1.0.5](https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases/tag/v1.0.5) · 2026-12-31
+
+- The main window, configuration dialog and help use a dark purple theme. Larger, bold labels and dark text on enabled buttons improve contrast. A lock icon marks the course selector during a run.
+- The left panel now shows a vector track diagram for each of the four courses. The Binhai Stadium diagram replaces the old screenshot and removes the outdated black checkpoint markers. All four routes and running directions stay the same.
+- Each diagram has north at the top, south at the bottom, a **25 m** scale bar and a graphical legend. All tracks use the same color. The **blue line** marks the route and the **pink dot** shows your current simulated position.
+- Click **开始模拟** (Start simulation), then click **开始乐跑** (Start run) yourself in WeChat. The simulator waits for the running page and starts periodic refreshes automatically. If prompted, hover over the home icon at the upper left of the mini program for about five seconds.
+- Click the same main button, now labeled **停止并恢复定位**, to stop refreshes and simulation and restore Windows location. After an automatic pause, the auto-pause toggle becomes **继续模拟** (Resume simulation). The main button still lets you stop immediately. The simulator never resumes, ends or submits a run in WeChat. Route preview also uses one button to start and stop.
+- The Windows setup wizard can upgrade v1.0.0 through v1.0.4 directly to v1.0.5. End the simulation, confirm that normal location has returned and quit the app. Setup keeps your installation folder and scope, files, shortcuts and preferences.
 
 ### [v1.0.4](https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases/tag/v1.0.4) · 2026-12-31
 

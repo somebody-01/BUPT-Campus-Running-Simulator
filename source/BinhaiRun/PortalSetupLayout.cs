@@ -6,25 +6,21 @@ namespace BinhaiRun;
 
 internal sealed partial class PortalSetupDialog
 {
-	private static readonly Color Ink = Color.FromArgb(23, 49, 45);
-	private static readonly Color Teal = Color.FromArgb(14, 103, 84);
-	private static readonly Color Muted = Color.FromArgb(71, 91, 84);
-	private static readonly Color Warning = Color.FromArgb(155, 70, 17);
-
 	private readonly Label[] steps = new Label[3];
 	private readonly Label heading = Caption(16, true);
-	private readonly Label detail = Caption(10);
-	private readonly Label endpoint = Caption(9);
-	private readonly Label note = Caption(9);
-	private readonly Label addressHint = Caption(9);
-	private readonly Label routeHint = Caption(9);
+	private readonly Label detail = Caption(10.5f, true);
+	private readonly Label endpoint = Caption(10.5f, true);
+	private readonly Label note = Caption(10.5f, true);
+	private readonly Label addressHint = Caption(10.5f, true);
+	private readonly Label routeHint = Caption(10.5f, true);
 	private readonly TextBox address = Field("门户地址");
-	private readonly CheckBox manual = new CheckBox { AutoSize = true, Text = "手动填写本机地址", Margin = new Padding(0, 6, 8, 5) };
+	private readonly CheckBox manual = Option("手动填写本机地址", new Padding(0, 6, 8, 5));
 	private readonly TextBox user = Field("门户用户名");
 	private readonly TextBox password = Field("门户密码");
-	private readonly CheckBox remember = new CheckBox { AutoSize = true, Text = "在这台电脑上记住密码", Margin = new Padding(2, 7, 5, 3) };
+	private readonly CheckBox remember = Option("在这台电脑上记住密码", new Padding(2, 7, 5, 3));
 	private readonly TextBox diagnostic = new TextBox { Multiline = true, ReadOnly = true, WordWrap = true, ScrollBars = ScrollBars.Vertical,
-		BackColor = Color.White, AccessibleName = "详细检测结果", Dock = DockStyle.Top, Height = 122, Visible = false };
+		BorderStyle = BorderStyle.None, BackColor = AppTheme.Panel, ForeColor = AppTheme.Text,
+		AccessibleName = "详细检测结果", Dock = DockStyle.Top, Height = 122, Visible = false };
 	private readonly Button next = ButtonFor("重新检测", true);
 	private readonly Button again = ButtonFor("重新检测");
 	private readonly Button close = ButtonFor("返回");
@@ -47,7 +43,15 @@ internal sealed partial class PortalSetupDialog
 	private bool showDetails;
 
 	private static TextBox Field(string name) => new TextBox { Dock = DockStyle.Fill, AccessibleName = name, MaxLength = 300,
-		BorderStyle = BorderStyle.FixedSingle, BackColor = Color.FromArgb(247, 250, 248) };
+		BorderStyle = BorderStyle.FixedSingle, BackColor = AppTheme.Surface, ForeColor = AppTheme.Text };
+
+	private static CheckBox Option(string text, Padding margin)
+	{
+		var option = new CheckBox { AutoSize = true, Text = text, Margin = margin, FlatStyle = FlatStyle.Flat,
+			UseVisualStyleBackColor = false, BackColor = AppTheme.Canvas, ForeColor = AppTheme.Text };
+		option.CheckedChanged += delegate { option.ForeColor = option.Checked ? AppTheme.Accent : AppTheme.Text; };
+		return option;
+	}
 
 	private static TableLayoutPanel Fields()
 	{
@@ -70,15 +74,14 @@ internal sealed partial class PortalSetupDialog
 	{
 		AutoSize = true, Anchor = AnchorStyles.Left | AnchorStyles.Right, UseMnemonic = false,
 		Margin = new Padding(0, 4, 0, 4), Font = new Font("Microsoft YaHei UI", size, bold ? FontStyle.Bold : FontStyle.Regular),
-		ForeColor = bold ? Ink : Muted, TextAlign = ContentAlignment.MiddleLeft
+		ForeColor = bold ? AppTheme.Text : AppTheme.Muted, TextAlign = ContentAlignment.MiddleLeft
 	};
 
 	private static Button ButtonFor(string text, bool primary = false)
 	{
 		var b = new Button { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-			FlatStyle = FlatStyle.Flat, BackColor = primary ? Teal : Color.White, ForeColor = primary ? Color.White : Ink,
 			Text = text, Cursor = Cursors.Hand, Padding = new Padding(7, 3, 7, 3), Margin = new Padding(0, 3, 6, 3) };
-		b.FlatAppearance.BorderColor = primary ? Teal : Color.FromArgb(195, 210, 203);
+		AppTheme.StyleButton(b, primary);
 		return b;
 	}
 
@@ -87,8 +90,9 @@ internal sealed partial class PortalSetupDialog
 		expanded = advanced;
 		Text = "设备门户配置 · 北邮校园跑模拟器";
 		Font = new Font("Microsoft YaHei UI", 10f);
-		BackColor = Color.White;
-		ForeColor = Ink;
+		AppTheme.ApplyWindow(this);
+		AppTheme.ThemeScrollbars(scroll);
+		AppTheme.ThemeScrollbars(diagnostic);
 		AutoScaleDimensions = new SizeF(96f, 96f);
 		AutoScaleMode = AutoScaleMode.Dpi;
 		StartPosition = FormStartPosition.CenterParent;
@@ -117,7 +121,13 @@ internal sealed partial class PortalSetupDialog
 		scroll.Controls.Add(body);
 		body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 		heading.Margin = new Padding(0, 10, 0, 5);
-		endpoint.ForeColor = Teal;
+		detail.ForeColor = AppTheme.Text;
+		endpoint.ForeColor = AppTheme.Accent;
+		address.ReadOnlyChanged += delegate
+		{
+			address.BackColor = address.ReadOnly ? AppTheme.Panel : AppTheme.Surface;
+			address.ForeColor = address.ReadOnly ? AppTheme.Muted : AppTheme.Text;
+		};
 		addressLine.Controls.Add(manual, 0, 0);
 		addressLine.Controls.Add(address, 1, 0);
 		addressHint.Text = "可填 Windows 显示的本机 HTTP 入口或本机 HTTPS 地址。登录只使用 HTTPS。";
@@ -125,7 +135,7 @@ internal sealed partial class PortalSetupDialog
 		for (int i = 0; i < 2; i++)
 		{
 			TextBox field = i == 0 ? user : password;
-			var label = Caption(10);
+			var label = Caption(10.5f, true);
 			label.Text = field.AccessibleName;
 			label.Margin = new Padding(0, 5, 10, 5);
 			label.Anchor = AnchorStyles.Left;
@@ -217,14 +227,14 @@ internal sealed partial class PortalSetupDialog
 		if (dead) return;
 		stage = action;
 		heading.Text = title;
-		heading.ForeColor = problem ? Warning : Ink;
+		heading.ForeColor = problem ? AppTheme.Warning : AppTheme.Text;
 		detail.Text = message;
 		note.Text = hint;
 		note.Visible = hint.Length > 0;
 		for (int i = 0; i < steps.Length; i++)
 		{
-			steps[i].ForeColor = i == index ? Color.White : (i < index ? Teal : Muted);
-			steps[i].BackColor = i == index ? Teal : (i < index ? Color.FromArgb(221, 242, 233) : Color.FromArgb(240, 244, 241));
+			steps[i].ForeColor = i == index ? AppTheme.OnAccent : (i < index ? AppTheme.Accent : AppTheme.Muted);
+			steps[i].BackColor = i == index ? AppTheme.Accent : (i < index ? AppTheme.Surface : AppTheme.Panel);
 		}
 		next.Text = primary;
 		UpdateControls();

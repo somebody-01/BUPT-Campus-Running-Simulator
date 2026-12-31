@@ -156,12 +156,12 @@ internal sealed partial class PortalSetupDialog : Form
 			if (!manual.Checked) address.Text = PortalEndpoint.DetectHttpsAddress();
 			else if (manualDraft != null && address.Text != manualDraft) address.Text = manualDraft;
 			endpoint.Text = PortalEndpoint.Describe(manual.Checked, Resolve());
-			endpoint.ForeColor = Teal;
+			endpoint.ForeColor = AppTheme.Accent;
 		}
 		catch (Exception error)
 		{
 			endpoint.Text = PortalEndpoint.Describe(manual.Checked, "") + Environment.NewLine + error.Message;
-			endpoint.ForeColor = Warning;
+			endpoint.ForeColor = AppTheme.Warning;
 		}
 		finally { updating = false; }
 	}

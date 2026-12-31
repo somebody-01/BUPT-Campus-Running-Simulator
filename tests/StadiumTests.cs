@@ -33,8 +33,8 @@ internal static class StadiumTests
 		if (index == 0)
 		{
 			Require(path.Count == 72, "changed Binhai sampling");
-			CheckPin(route, 0, 264, 338);
-			CheckPin(route, 21, 367, 445);
+			CheckPin(route, 0, -37.194079043972096, -4.781347283785724);
+			CheckPin(route, 21, 24.015509297020998, -73.46028205705178);
 		}
 
 		var stream = Trajectory.CreateContinuous(route, 12345, 0.545);
@@ -62,8 +62,8 @@ internal static class StadiumTests
 	{
 		LocalPoint point = route.Centerline[index];
 		Require(route.JitterCaps[index] < 1e-9 &&
-		        Math.Abs(Stadium.ScreenX(point.East, point.North) - x) < 1e-6 &&
-		        Math.Abs(Stadium.ScreenY(point.East, point.North) - y) < 1e-6, "Binhai marker displaced");
+		        Math.Abs(point.East - x) < 1e-6 &&
+		        Math.Abs(point.North - y) < 1e-6, "Binhai marker displaced");
 	}
 
 	public static void Main()
@@ -79,6 +79,6 @@ internal static class StadiumTests
 			try { Stadium.SelectedIndex = invalid; throw new Exception("Invalid venue accepted"); }
 			catch (ArgumentOutOfRangeException) { Require(Stadium.SelectedIndex == 0, "lost current venue"); }
 		}
-		Console.WriteLine("PASS four venues, headings, Binhai map markers, closed continuous laps and reset");
+		Console.WriteLine("PASS four venues, headings, Binhai route anchors, closed continuous laps and reset");
 	}
 }

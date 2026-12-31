@@ -2,7 +2,6 @@ using System;
 using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows.Automation;
 
 namespace BinhaiRun;
 
@@ -10,220 +9,128 @@ internal sealed class HomeSampler : IDisposable
 {
 	internal const int SecondsPerRefresh = 4;
 
-	private CancellationTokenSource session;
+	internal delegate (bool Clicked, string Message, int RetrySeconds) Probe(Func<bool> current);
 
-	private TaskCompletionSource<long> waitingForPosition;
+	// A stopped worker may still be inside another process's UIA provider.
+	// Its binding, outstanding fix and scheduling state belong to it alone.
+	private sealed class Session
+	{
+		internal readonly HomeTarget Target;
+		internal readonly Probe Refresh;
+		internal readonly Stopwatch SinceAttempt = new Stopwatch();
+		internal long Latest = -1;
+		internal long Attempt = -1;
+		internal int Interval;
+		internal int Balance;
+		internal bool Busy;
 
-	private long lastClickedPosition;
+		internal Session(Func<Probe> createProbe)
+		{
+			if (createProbe != null) Refresh = createProbe();
+			else
+			{
+				Target = new HomeTarget();
+				Refresh = Target.Refresh;
+			}
+		}
+	}
 
-	private long mostRecentPosition;
-
-	private readonly Stopwatch sinceClick = new Stopwatch();
-
+	private readonly Func<Probe> createProbe;
 	private readonly Random intervalRandom = new Random();
+	private volatile Session session;
 
-	private int nextIntervalSeconds;
+	internal HomeSampler() { }
 
-	private int intervalBalance;
+	internal HomeSampler(Func<Probe> createProbe) => this.createProbe = createProbe;
 
 	internal bool Running => session != null;
-
+	internal bool MatchesWindow(IntPtr window) => session?.Target?.MatchesWindow(window) ?? true;
 	internal long ClickCount { get; private set; }
-
 	internal string Status { get; private set; }
-
 	internal event Action Changed;
 
-	internal bool Start(out string message)
+	internal bool Start(out string message, bool resume = false)
 	{
 		if (Running)
 		{
 			message = Status;
 			return false;
 		}
-		CancellationTokenSource active = (session = new CancellationTokenSource());
-		ClickCount = 0L;
-		lastClickedPosition = -1L;
-		mostRecentPosition = -1L;
-		sinceClick.Reset();
-		intervalBalance = 0;
-		message = "正在查找微信小程序的小房子…";
+		session = new Session(createProbe);
+		if (!resume) ClickCount = 0;
+		message = "等待微信开始跑步，随后自动刷新";
 		SetStatus(message);
-		Run(active);
 		return true;
 	}
 
-	private async void Run(CancellationTokenSource active)
+	// Only a newly confirmed location can schedule a check. No timer or
+	// pending click survives a pause, a stop or a loss of location output.
+	internal async void PositionReady(long position)
 	{
-		CancellationToken token = active.Token;
+		var active = session;
+		if (active == null || position <= Interlocked.Read(ref active.Latest)) return;
+		Interlocked.Exchange(ref active.Latest, position);
+		if (active.Busy || (active.Attempt >= 0 &&
+			(position - active.Attempt < active.Interval ||
+			 active.SinceAttempt.Elapsed.TotalSeconds < active.Interval - 0.35))) return;
+
+		active.Busy = true;
+		active.Attempt = position;
+		active.SinceAttempt.Restart();
+		bool Current() => session == active && Interlocked.Read(ref active.Latest) == position &&
+			active.SinceAttempt.ElapsedMilliseconds < 2000;
+		(bool Clicked, string Message, int RetrySeconds) result;
 		try
 		{
-			HomeTarget target = await Task.Run(() => HomeTarget.FindSportsWindow());
-			token.ThrowIfCancellationRequested();
-			InvokePattern invokePattern = ((target == null) ? null : (await FindHomeAfterReload(target, token)));
-			InvokePattern first = invokePattern;
-			token.ThrowIfCancellationRequested();
-			bool manual = first == null;
-			if (manual)
-			{
-				for (int left = 5; left != 0; left--)
-				{
-					SetStatus("请将鼠标移到微信小程序的小房子上并停住，" + left + " 秒后绑定。");
-					await Task.Delay(1000, token);
-				}
-				target = await Task.Run(() => HomeTarget.PickUnderPointer());
-				token.ThrowIfCancellationRequested();
-			}
-			SetStatus("小房子已绑定，等待新定位点…");
-			int staleElements = 0;
-			while (true)
-			{
-				token.ThrowIfCancellationRequested();
-				waitingForPosition = new TaskCompletionSource<long>(TaskCreationOptions.RunContinuationsAsynchronously);
-				long position = await waitingForPosition.Task;
-				token.ThrowIfCancellationRequested();
-				if (!target.Available())
-				{
-					throw new InvalidOperationException("小程序窗口已关闭、最小化或切换。");
-				}
-				Action click;
-				if (manual)
-				{
-					click = await Task.Run(() => target.PrepareManualClick());
-					token.ThrowIfCancellationRequested();
-				}
-				else
-				{
-					InvokePattern button = await FindHomeAfterReload(target, token);
-					token.ThrowIfCancellationRequested();
-					if (button == null || !target.Available())
-					{
-						throw new InvalidOperationException("当前页面找不到已绑定的小房子。");
-					}
-					click = button.Invoke;
-				}
-				if (position != mostRecentPosition)
-				{
-					continue;
-				}
-				if (!target.Available())
-				{
-					break;
-				}
-				try
-				{
-					click();
-				}
-				catch (ElementNotAvailableException)
-				{
-					if (!manual)
-					{
-						int num;
-						staleElements = (num = staleElements + 1);
-						if (num <= 2)
-						{
-							SetStatus("小程序正在刷新页面，等待下一个定位点…");
-							continue;
-						}
-					}
-					throw;
-				}
-				staleElements = 0;
-				sinceClick.Restart();
-				lastClickedPosition = position;
-				nextIntervalSeconds = ChooseNextInterval();
-				ClickCount++;
-				SetStatus("已刷新 " + ClickCount + " 次 · 通常 3–5 秒 · 坐标时刻 " + (position / 60).ToString("00") + ":" + (position % 60).ToString("00"));
-			}
-			throw new InvalidOperationException("已绑定的小程序窗口不可用。");
+			result = await Task.Run(() => active.Refresh(Current));
 		}
-		catch (OperationCanceledException)
+		catch (Exception)
 		{
+			// UIA may disappear while WeChat replaces the document.
+			result = (false, "暂时无法识别微信跑步页，正在重试", 3);
 		}
-		catch (Exception ex3)
+		if (session != active) return;
+		active.Busy = false;
+		if (!result.Clicked)
 		{
-			if (session == active)
+			if (Interlocked.Read(ref active.Latest) != position)
 			{
-				session = null;
-				SetStatus("已停止刷新。" + ex3.GetBaseException().Message);
+				active.Interval = 1;
+				return;
 			}
+			active.Interval = result.RetrySeconds;
+			SetStatus(result.Message);
+			return;
 		}
-		finally
-		{
-			active.Dispose();
-		}
+		active.SinceAttempt.Restart();
+		active.Interval = ChooseNextInterval(active);
+		ClickCount++;
+		SetStatus("已刷新 " + ClickCount + " 次 · 通常 3–5 秒 · 坐标时刻 " +
+			(position / 60).ToString("00") + ":" + (position % 60).ToString("00"));
 	}
 
-	private static async Task<InvokePattern> FindHomeAfterReload(HomeTarget target, CancellationToken token)
+	private int ChooseNextInterval(Session active)
 	{
-		Stopwatch watch = Stopwatch.StartNew();
-		while (target.Available())
-		{
-			token.ThrowIfCancellationRequested();
-			InvokePattern button = await Task.Run(() => target.FindHome());
-			if (button != null || watch.ElapsedMilliseconds >= 2200)
-			{
-				return button;
-			}
-			await Task.Delay(180, token);
-		}
-		return null;
-	}
-
-	private int ChooseNextInterval()
-	{
-		int num = intervalRandom.Next(5);
-		int num2 = 0;
-		if (num == 0 && intervalBalance > -2)
-		{
-			num2 = -1;
-		}
-		if (num == 4 && intervalBalance < 2)
-		{
-			num2 = 1;
-		}
-		intervalBalance += num2;
-		return 4 + num2;
-	}
-
-	internal void PositionReady(long position)
-	{
-		if (Running && position > mostRecentPosition)
-		{
-			TaskCompletionSource<long> taskCompletionSource = waitingForPosition;
-			mostRecentPosition = position;
-			if (taskCompletionSource != null && (lastClickedPosition < 0 || (position - lastClickedPosition >= nextIntervalSeconds && !(sinceClick.Elapsed.TotalSeconds < (double)nextIntervalSeconds - 0.35))))
-			{
-				waitingForPosition = null;
-				taskCompletionSource.TrySetResult(position);
-			}
-		}
+		int value = intervalRandom.Next(5);
+		int delta = value == 0 && active.Balance > -2 ? -1 :
+			value == 4 && active.Balance < 2 ? 1 : 0;
+		active.Balance += delta;
+		return SecondsPerRefresh + delta;
 	}
 
 	internal void Stop()
 	{
-		CancellationTokenSource cancellationTokenSource = session;
-		if (cancellationTokenSource != null)
-		{
-			session = null;
-			cancellationTokenSource.Cancel();
-			if (waitingForPosition != null)
-			{
-				waitingForPosition.TrySetCanceled();
-				waitingForPosition = null;
-			}
-			SetStatus("已停止刷新 · 共刷新 " + ClickCount + " 次");
-		}
+		if (session == null) return;
+		session = null;
+		SetStatus("已停止刷新 · 共刷新 " + ClickCount + " 次");
 	}
 
 	private void SetStatus(string value)
 	{
+		if (Status == value) return;
 		Status = value;
-		this.Changed?.Invoke();
+		Changed?.Invoke();
 	}
 
-	public void Dispose()
-	{
-		Stop();
-	}
+	public void Dispose() => Stop();
 }

@@ -6,10 +6,10 @@
 
 更新本版日志和版本号后，在隔离的 Windows 环境中准备升级清单。使用 Python 3.11 或更高版本和 7-Zip。若 7-Zip 安装在其他位置，请给登记命令加上 `--seven` 并指定 `7z.exe` 的完整路径。
 
-下载上一正式版的 Windows x64 安装程序和 `SHA256SUMS.txt`，放在仓库旁以版本号命名的文件夹中。从仓库根目录运行以下命令。示例为 v1.0.6 登记 v1.0.5，以后请将 `$version` 改为当时的上一正式版。
+下载上一正式版的 Windows x64 安装程序和 `SHA256SUMS.txt`，放在仓库旁以版本号命名的文件夹中。从仓库根目录运行以下命令。示例为 v1.0.7 登记 v1.0.6，以后请将 `$version` 改为当时的上一正式版。
 
 ```powershell
-$version = 'v1.0.5'
+$version = 'v1.0.6'
 $folder = Join-Path '..' $version
 $name = "BUPT-Campus-Running-Simulator-$version-Setup-x64.exe"
 $setup = Join-Path $folder $name
@@ -27,6 +27,8 @@ if ($LASTEXITCODE) { throw 'Inventory tests failed' }
 ### 核对跑区、主按钮和自动暂停
 
 检查主窗口、程序内的配置窗口和使用说明是否统一采用炭灰色背景（`#1E1E1E`）、圆角面板和大号白色说明文字。确认胶囊形主按钮在常态下为紫底（`#4E3282`）白字，次要按钮为浅紫底深色字。分别检查鼠标悬停、按下、键盘聚焦和禁用状态。切换显示缩放比例，核对文字、图例、按钮边缘和面板圆角是否完整。
+
+分别将 Windows 显示缩放设为 100%、125%、150% 和 200%，每次重新启动程序，检查整个主窗口。单独查看指标控件无法确认外层面板是否遮挡内容。分别在初始状态和路线预览中，核对六项指标仍为两排三列，字号保持不变，标签和数值上下边缘均完整。缩小窗口高度，滚动到底部，确认能看全第二排和下方内容，再放大窗口检查布局是否恢复。
 
 逐一预览四个跑区，对照上一版核对跑区名称、路线和跑动方向。检查左侧矢量示意图均为上北下南，跑道颜色一致，25 米比例尺与图中距离相符，图例中的蓝线和粉色圆点分别对应路线和当前模拟位置。确认海南滨海体育场不再显示旧截图和黑色检测点标记。连接、运行、暂停或等待定位恢复时，确认跑区名称旁显示锁图标且无法切换跑区，结束后才可切换。
 
@@ -60,13 +62,15 @@ if ($LASTEXITCODE) { throw 'Inventory tests failed' }
 
 After updating the changelog and version, use an isolated Windows environment with Python 3.11 or later and 7-Zip. If 7-Zip is outside its default folder, pass `--seven` with the full path to `7z.exe` when registering the installer.
 
-Download the previous stable Windows x64 installer and its `SHA256SUMS.txt` to a folder named after that version alongside the repository. Run the [PowerShell example above](#保留跨版本升级路径) from the repository root. It registers v1.0.5 for the v1.0.6 release. For future builds, set `$version` to the previous stable release.
+Download the previous stable Windows x64 installer and its `SHA256SUMS.txt` to a folder named after that version alongside the repository. Run the [PowerShell example above](#保留跨版本升级路径) from the repository root. It registers v1.0.6 for the v1.0.7 release. For future builds, set `$version` to the previous stable release.
 
 Keep `installer/previous.json` as the fixed v1.0.2 baseline and retain all existing entries in `installer/upgrade-history.json`. Commit the new inventory with the code. Test direct upgrades from the previous release and at least one older release. Check the original version, folder and scope in the wizard and verify that user files, preferences and shortcuts survive. Cancel once and check the original installation. Simulate a failure midway through an upgrade and verify that rollback restores the old files and registration.
 
 ### Check courses, the main button and auto-pause
 
 Check that the main window, in-app configuration and help use a charcoal background (`#1E1E1E`), rounded panels and large white text for instructions. Check the pill-shaped buttons in their default state. Primary buttons should have white text on purple (`#4E3282`), and secondary buttons should have dark text on light purple. Test hover, pressed, keyboard focus and disabled states. Check for clipped text, legends, button edges and panel corners at different display scales.
+
+Set Windows display scaling to 100%, 125%, 150% and 200% in turn. Relaunch the app at each scale and inspect the entire main window. Checking individual controls alone can miss clipping by a parent panel. Both at startup and during route preview, check that the six metrics retain their font sizes and appear in two rows of three. Inspect the top and bottom edges of every label and value. Shorten the window, scroll to the bottom and verify that the entire second row and the content below it are accessible. Enlarge the window again and check that the layout recovers.
 
 Preview all four courses and compare their names, routes and running directions with the previous release. Check that each vector diagram on the left has north at the top, south at the bottom, the same track color and an accurate 25 m scale bar. Match the blue line and pink dot in the legend to the route and current simulated position. Verify that the Binhai Stadium view no longer shows the old screenshot or black checkpoint markers. Check that a lock icon appears next to the course name and switching is disabled while connecting, running, paused or waiting for normal location to return. Verify that you can switch courses again after the session ends.
 

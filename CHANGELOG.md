@@ -2,6 +2,12 @@
 
 [English](#english) · [发布流程](RELEASING.md) · [Release process](RELEASING.md#english)
 
+## [v1.0.7](https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases/tag/v1.0.7) · 2026-12-31
+
+- 修复调高 Windows 显示缩放比例后，主窗口六项指标的文字可能被截断的问题。每排按内容的实际高度分配空间，保留原字号和两排三列的布局。
+- 窗口高度不够时，可向下滚动查看其余内容。
+- 通过 Windows 安装向导安装的 v1.0.0 至 v1.0.6 均可直接升级到 v1.0.7。先结束模拟，确认定位恢复并退出程序。升级沿用原目录和安装范围，保留用户文件、快捷方式和个人设置。
+
 ## [v1.0.6](https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases/tag/v1.0.6) · 2026-12-31
 
 - 主窗口、配置窗口和使用说明改用炭灰色背景（`#1E1E1E`）和圆角面板，保留大号白色说明文字。
@@ -60,6 +66,12 @@
 ## English
 
 **BUPT Campus Running Simulator · Changelog**
+
+### [v1.0.7](https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases/tag/v1.0.7) · 2026-12-31
+
+- Fixed clipped text in the six metrics on the main window at higher Windows display scales. Each row now fits the measured height of its contents. The metrics keep their original font sizes and stay in two rows of three.
+- If the window is too short, scroll down to see the remaining content.
+- The Windows setup wizard can upgrade v1.0.0 through v1.0.6 directly to v1.0.7. End the simulation, confirm that normal location has returned and quit the app. Setup keeps your installation folder and scope, files, shortcuts and preferences.
 
 ### [v1.0.6](https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases/tag/v1.0.6) · 2026-12-31
 

@@ -167,7 +167,7 @@ internal static class WeChatPauseTests
 		Require(controls.Length == 1 && controls[0] == pause, "Missing auto-pause toggle");
 		Require(form.GetType().GetField("stop", Instance) == null && form.GetType().GetField("sample", Instance) == null,
 			"Separate stop or refresh button retained");
-		Require(form.BackColor == Color.FromArgb(29, 24, 68), "Dark window background");
+		Require(form.BackColor == Color.FromArgb(30, 30, 30), "Dark window background");
 		int refreshes = 0;
 		Set(form, "startRefresh", new Func<bool>(delegate { ++refreshes; return true; }));
 		// Reserve the loopback port without listening. Force map-only preview so a
@@ -181,7 +181,7 @@ internal static class WeChatPauseTests
 			for (int i = 0; i < 2; ++i)
 			{
 				ExpectButton(run, "只看路线");
-				Require(run.BackColor == Accent, "Idle action color");
+				Require(run.BackColor == Color.FromArgb(78, 50, 130) && run.ForeColor == Color.White, "Idle action color");
 				Click(run);
 				ExpectButton(run, "停止预览");
 				Require(((Label)Get(form, "sampleResult")).Text.Contains("端口不可用"), "Expected map-only preview");
@@ -220,7 +220,7 @@ internal static class WeChatPauseTests
 		Set(options, "Password", "offline");
 		Call(form, "UpdateRunButton");
 		ExpectButton(run, "开始模拟");
-		Require(run.BackColor == Accent, "Restart color");
+		Require(run.BackColor == Color.FromArgb(78, 50, 130) && run.ForeColor == Color.White, "Restart color");
 		Set(options, "Password", "");
 		Set(options, "User", "");
 		Set(options, "Address", "");

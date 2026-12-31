@@ -30,7 +30,8 @@ internal sealed class HelpDialog : Form
 
 		protected override void OnPaintBackground(PaintEventArgs e)
 		{
-			e.Graphics.Clear(AppTheme.Canvas);
+			using var background = new SolidBrush(AppTheme.Canvas);
+			e.Graphics.FillRectangle(background, ClientRectangle);
 		}
 
 		protected override void OnPaint(PaintEventArgs e)
@@ -38,16 +39,14 @@ internal sealed class HelpDialog : Form
 			var g = e.Graphics;
 			int gap = Math.Max(1, (DeviceDpi + 48) / 96);
 			using var panel = new SolidBrush(AppTheme.Panel);
-			using var active = new SolidBrush(AppTheme.Accent);
-			using var inactive = new SolidBrush(AppTheme.Surface);
 			g.FillRectangle(panel, 0, DisplayRectangle.Top - gap * 2, ClientSize.Width, ClientSize.Height);
 			for (int i = 0; i < TabCount; i++)
 			{
 				bool selected = i == SelectedIndex;
 				Rectangle bounds = GetTabRect(i);
 				bounds.Inflate(-gap, -gap);
-				g.FillRectangle(selected ? active : inactive, bounds);
-				TextRenderer.DrawText(g, TabPages[i].Text, Font, bounds, selected ? AppTheme.OnAccent : AppTheme.Text,
+				AppTheme.PaintSurface(g, bounds, bounds.Height / 2f, selected ? AppTheme.Primary : AppTheme.Surface);
+				TextRenderer.DrawText(g, TabPages[i].Text, Font, bounds, AppTheme.Text,
 					TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
 					TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
 				if (selected && Focused && ShowFocusCues)
@@ -184,7 +183,7 @@ internal sealed class HelpDialog : Form
 			"收到更新提示",
 			"确认后会在浏览器中下载新版。也可以点下方“检查更新”查看正式发布页。先保存工作、停止模拟，确认定位已恢复，再退出旧版。",
 			"安装下载的版本",
-			"用向导安装的 v1.0.0 至 v1.0.4 均可直接升级到 v1.0.5。打开安装包，核对原目录、安装范围和版本，点“确认升级”。升级会保留快捷方式和个人设置。点“取消”可以继续使用原版本。",
+			"用向导安装的 v1.0.0 至 v1.0.5 均可直接升级到 v1.0.6。打开安装包，核对原目录、安装范围和版本，点“确认升级”。升级会保留快捷方式和个人设置。点“取消”可以继续使用原版本。",
 			"要换目录或卸载",
 			"在 Windows 的“已安装的应用”中卸载，再选择新的空文件夹安装。卸载保留个人设置和 Windows 设备门户。如需移除保存的凭据，请先点“忘记已存密码”。");
 		topics.SelectedIndexChanged += delegate
@@ -257,7 +256,7 @@ internal sealed class HelpDialog : Form
 
 	private static Button Command(string caption, Action action, bool primary = false)
 	{
-		var button = new Button { Text = caption, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+		var button = new PillButton { Text = caption, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
 			Padding = new Padding(6, 3, 6, 3), Margin = new Padding(0, 0, 7, 3), Cursor = Cursors.Hand };
 		AppTheme.StyleButton(button, primary);
 		button.Click += delegate { action(); };

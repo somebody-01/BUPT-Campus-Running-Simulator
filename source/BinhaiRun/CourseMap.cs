@@ -20,7 +20,7 @@ internal sealed class CourseMap : Control
 	{
 		DoubleBuffered = true;
 		ResizeRedraw = true;
-		BackColor = Color.FromArgb(44, 37, 96);
+		BackColor = AppTheme.Panel;
 		ForeColor = AppTheme.Text;
 		Dock = DockStyle.Fill;
 		AccessibleName = "跑道示意图";
@@ -53,7 +53,7 @@ internal sealed class CourseMap : Control
 	protected override void OnPaint(PaintEventArgs e)
 	{
 		var g = e.Graphics;
-		g.Clear(BackColor);
+		using (var background = new SolidBrush(Parent?.BackColor ?? AppTheme.Canvas)) g.FillRectangle(background, ClientRectangle);
 		float width = ClientSize.Width, height = ClientSize.Height;
 		if (width < 32 || height < 54) return;
 		float unit = Math.Min(g.DpiX / 96f, Math.Min(width / 268f, height / 285f));
@@ -62,6 +62,7 @@ internal sealed class CourseMap : Control
 		var view = new View(new RectangleF(0, header, width, height - header - footer), course);
 		g.SmoothingMode = SmoothingMode.AntiAlias;
 		g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+		AppTheme.PaintSurface(g, new RectangleF(1, 1, width - 2, height - 2), 18 * unit, BackColor);
 		DrawTrack(g, view, course);
 		DrawRunner(g, view, unit);
 		DrawKey(g, view, unit, header, height - footer);
@@ -76,7 +77,7 @@ internal sealed class CourseMap : Control
 		using var loop = new GraphicsPath();
 		loop.AddClosedCurve(polygon);
 		using var edge = new Pen(AppTheme.Edge, 21 * s);
-		using var lanes = new Pen(AppTheme.Panel, 19.8f * s);
+		using var lanes = new Pen(AppTheme.Pressed, 19.8f * s);
 		g.DrawPath(edge, loop);
 		g.DrawPath(lanes, loop);
 
@@ -88,7 +89,7 @@ internal sealed class CourseMap : Control
 			lanes.Width = (4 * i - .35f) * s;
 			g.DrawPath(lanes, loop);
 		}
-		using var turf = new SolidBrush(AppTheme.Surface);
+		using var turf = new SolidBrush(AppTheme.Primary);
 		g.FillPath(turf, loop);
 
 		// Field markings follow the local direction of the straights, while
@@ -101,7 +102,7 @@ internal sealed class CourseMap : Control
 			double south = course[0].North - course[1].North;
 			g.RotateTransform((float)(-Math.Atan2(east, south) * 180 / Math.PI));
 			g.ScaleTransform(s, s);
-			using var stripe = new SolidBrush(Color.FromArgb(91, 63, 146));
+			using var stripe = new SolidBrush(Color.FromArgb(90, AppTheme.Edge));
 			for (int i = 0; i < 10; i += 2)
 				g.FillRectangle(stripe, -30, -48 + 9.6f * i, 60, 9.6f);
 			using var pitch = new Pen(Color.FromArgb(160, AppTheme.Lavender), .55f);
@@ -163,8 +164,7 @@ internal sealed class CourseMap : Control
 		using var title = new Font("Microsoft YaHei UI", 16 * u, FontStyle.Bold, GraphicsUnit.Pixel);
 		using var left = new StringFormat { LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap };
 		using var middle = new StringFormat(left) { Alignment = StringAlignment.Center };
-		using var border = new Pen(AppTheme.Edge, Math.Max(1, u));
-		g.DrawRectangle(border, .5f, .5f, width - 1, ClientSize.Height - 1);
+		using var border = new Pen(AppTheme.DisabledEdge, Math.Max(1, u));
 		g.DrawString("跑道示意图", title, fg, margin, header * .55f, left);
 
 		float x = width - margin - 7 * u, y = header * .55f;

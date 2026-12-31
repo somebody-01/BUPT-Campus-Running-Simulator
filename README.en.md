@@ -4,7 +4,9 @@
 
 I originally built this tool around the track at Binhai Stadium in Hainan. You can now choose from four courses, preview the route and optionally pause a simulation based on the distance displayed by BUPT’s WeChat mini program, **BUPT智慧体育**.
 
-**[Download v1.0.5 for Windows x64](https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases/download/v1.0.5/BUPT-Campus-Running-Simulator-v1.0.5-Setup-x64.exe)**
+**[Download v1.0.6 for Windows x64](https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases/download/v1.0.6/BUPT-Campus-Running-Simulator-v1.0.6-Setup-x64.exe)**
+
+The main window, setup dialog and help use a charcoal background, rounded panels and large white text for instructions. Primary actions such as **开始模拟** (Start simulation) appear as purple pill-shaped buttons with white text. Secondary buttons use dark text on light purple.
 
 Click **只看路线** to preview the track. Click the same button, now labeled **停止预览** (Stop preview), to finish. Preview leaves Windows location unchanged and does not refresh the mini program. When available, `127.0.0.1:29471` also provides simulated NMEA data to local GPS clients during preview.
 
@@ -34,7 +36,7 @@ Click the course name at the top of the right-hand panel. Choose **海南滨海�
 
 All four courses use dark vector diagrams with the same track color, north at the top, south at the bottom and a **25 m** scale bar. As the legend shows, the **blue line** marks the route and the **pink dot** shows your current simulated position. Check the mini program for checkpoint locations and status.
 
-Select the same course in the mini program yourself. The simulator only changes its own selection. You cannot switch courses while connecting, running, paused or waiting for location to return to normal. Click **停止预览** or **停止并恢复定位** and wait for it to finish before switching.
+Select the same course in the mini program yourself. The simulator only changes its own selection. A lock icon next to the course name indicates that you cannot switch courses while connecting, running, paused or waiting for location to return to normal. Click **停止预览** or **停止并恢复定位** and wait for it to finish before switching.
 
 ## Using the simulator
 
@@ -79,9 +81,9 @@ For more help, open **使用说明** or the [Microsoft Device Portal guide](http
 
 Each time the main window opens, the app checks GitHub for a stable release in the background. Confirming a prompt opens the download link in your browser. Installation is manual. **使用说明 → 检查更新** opens the [releases page](https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases).
 
-**If you installed v1.0.0 through v1.0.4 with the Windows setup wizard, you can upgrade directly to v1.0.5.** You can skip intermediate releases and keep your current installation.
+**If you installed v1.0.0 through v1.0.5 with the Windows setup wizard, you can upgrade directly to v1.0.6.** You can skip intermediate releases and keep your current installation.
 
-End the simulation, confirm that normal location has returned and quit the app. Open the v1.0.5 installer, check the installed version, folder and installation scope, then click **确认升级** (Confirm upgrade). Setup keeps your files, shortcuts and preferences. Cancel to keep the current version. To choose a different folder, uninstall the app in Windows Settings first.
+End the simulation, confirm that normal location has returned and quit the app. Open the v1.0.6 installer, check the installed version, folder and installation scope, then click **确认升级** (Confirm upgrade). Setup keeps your files, shortcuts and preferences. Cancel to keep the current version. To choose a different folder, uninstall the app in Windows Settings first.
 
 Uninstalling keeps preferences and leaves Device Portal in place. To remove a saved password, click **忘记已存密码** before uninstalling.
 

@@ -6,10 +6,10 @@
 
 更新本版日志和版本号后，在隔离的 Windows 环境中准备升级清单。使用 Python 3.11 或更高版本和 7-Zip。若 7-Zip 安装在其他位置，请给登记命令加上 `--seven` 并指定 `7z.exe` 的完整路径。
 
-下载上一正式版的 Windows x64 安装程序和 `SHA256SUMS.txt`，放在仓库旁以版本号命名的文件夹中。从仓库根目录运行以下命令。示例为 v1.0.5 登记 v1.0.4，以后请将 `$version` 改为当时的上一正式版。
+下载上一正式版的 Windows x64 安装程序和 `SHA256SUMS.txt`，放在仓库旁以版本号命名的文件夹中。从仓库根目录运行以下命令。示例为 v1.0.6 登记 v1.0.5，以后请将 `$version` 改为当时的上一正式版。
 
 ```powershell
-$version = 'v1.0.4'
+$version = 'v1.0.5'
 $folder = Join-Path '..' $version
 $name = "BUPT-Campus-Running-Simulator-$version-Setup-x64.exe"
 $setup = Join-Path $folder $name
@@ -26,9 +26,9 @@ if ($LASTEXITCODE) { throw 'Inventory tests failed' }
 
 ### 核对跑区、主按钮和自动暂停
 
-检查主窗口、程序内的配置窗口和使用说明是否采用一致的暗色界面。切换显示缩放比例，检查文字、图例和控件是否清晰完整。
+检查主窗口、程序内的配置窗口和使用说明是否统一采用炭灰色背景（`#1E1E1E`）、圆角面板和大号白色说明文字。确认胶囊形主按钮在常态下为紫底（`#4E3282`）白字，次要按钮为浅紫底深色字。分别检查鼠标悬停、按下、键盘聚焦和禁用状态。切换显示缩放比例，核对文字、图例、按钮边缘和面板圆角是否完整。
 
-逐一预览四个跑区，对照上一版核对跑区名称、路线和跑动方向。检查左侧矢量示意图均为上北下南，跑道颜色一致，25 米比例尺与图中距离相符，图例中的蓝线和橙点分别对应路线和当前模拟位置。确认海南滨海体育场不再显示旧截图和黑色检测点标记。连接、运行、暂停或等待定位恢复时应无法切换跑区，结束后才可切换。
+逐一预览四个跑区，对照上一版核对跑区名称、路线和跑动方向。检查左侧矢量示意图均为上北下南，跑道颜色一致，25 米比例尺与图中距离相符，图例中的蓝线和粉色圆点分别对应路线和当前模拟位置。确认海南滨海体育场不再显示旧截图和黑色检测点标记。连接、运行、暂停或等待定位恢复时，确认跑区名称旁显示锁图标且无法切换跑区，结束后才可切换。
 
 点 **只看路线** 后，确认同一按钮变为 **停止预览**。预览时不更改 Windows 定位，也不等待或刷新微信跑步页。
 
@@ -40,7 +40,7 @@ if ($LASTEXITCODE) { throw 'Inventory tests failed' }
 - 核对自动暂停默认关闭、可手动取消。每轮在估算里程 5.01 至 5.89 公里之间随机选定识别起点，反复开关保持不变。达到起点后才用微信窗口中 `Page-Frame` 的无障碍文字核对自动暂停所需的里程和打卡状态。定时刷新不受该起点限制。
 - 检查后台窗口、副屏和不同缩放比例，确认输入只发给目标跑步页。最小化、出现多个同名窗口或微信未提供可靠信息时不执行长按。
 - 测试小程序读数 5.00、5.01、5.99 和 6.00 公里。只有同一窗口连续两次可信读数均大于 5.00 公里且小于 6.00 公里，且两次均确认全部点位已打卡，才允许触发。检查读数缺失、跳变、窗口改变和打卡状态不明时的提示。
-- 以未打卡点位验证红字提示和手动暂停再继续的说明。确认程序不会自动补卡。满足暂停条件后只尝试长按一次，未确认 **继续跑步** 和 **结束跑步** 时提示手动核对。检查自动暂停开关变为 **继续模拟**。点它只恢复模拟器，本轮不再触发自动暂停，也不会在小程序中继续、结束或提交。
+- 以未打卡点位验证粉红色文字提示和手动暂停再继续的说明。确认程序不会自动补卡。满足暂停条件后只尝试长按一次，未确认 **继续跑步** 和 **结束跑步** 时提示手动核对。检查自动暂停开关变为 **继续模拟**。点它只恢复模拟器，本轮不再触发自动暂停，也不会在小程序中继续、结束或提交。
 
 ### 发布步骤
 
@@ -60,15 +60,15 @@ if ($LASTEXITCODE) { throw 'Inventory tests failed' }
 
 After updating the changelog and version, use an isolated Windows environment with Python 3.11 or later and 7-Zip. If 7-Zip is outside its default folder, pass `--seven` with the full path to `7z.exe` when registering the installer.
 
-Download the previous stable Windows x64 installer and its `SHA256SUMS.txt` to a folder named after that version alongside the repository. Run the [PowerShell example above](#保留跨版本升级路径) from the repository root. It registers v1.0.4 for the v1.0.5 release. For future builds, set `$version` to the previous stable release.
+Download the previous stable Windows x64 installer and its `SHA256SUMS.txt` to a folder named after that version alongside the repository. Run the [PowerShell example above](#保留跨版本升级路径) from the repository root. It registers v1.0.5 for the v1.0.6 release. For future builds, set `$version` to the previous stable release.
 
 Keep `installer/previous.json` as the fixed v1.0.2 baseline and retain all existing entries in `installer/upgrade-history.json`. Commit the new inventory with the code. Test direct upgrades from the previous release and at least one older release. Check the original version, folder and scope in the wizard and verify that user files, preferences and shortcuts survive. Cancel once and check the original installation. Simulate a failure midway through an upgrade and verify that rollback restores the old files and registration.
 
 ### Check courses, the main button and auto-pause
 
-Check the dark theme in the main window, in-app configuration and help. Verify that text, legends and controls remain legible and unclipped at different display scales.
+Check that the main window, in-app configuration and help use a charcoal background (`#1E1E1E`), rounded panels and large white text for instructions. Check the pill-shaped buttons in their default state. Primary buttons should have white text on purple (`#4E3282`), and secondary buttons should have dark text on light purple. Test hover, pressed, keyboard focus and disabled states. Check for clipped text, legends, button edges and panel corners at different display scales.
 
-Preview all four courses and compare their names, routes and running directions with the previous release. Check that each vector diagram on the left has north at the top, south at the bottom, the same track color and an accurate 25 m scale bar. Match the blue line and orange dot in the legend to the route and current simulated position. Verify that the Binhai Stadium view no longer shows the old screenshot or black checkpoint markers. Check that switching is disabled while connecting, running, paused or waiting for normal location to return, and becomes available again after the session ends.
+Preview all four courses and compare their names, routes and running directions with the previous release. Check that each vector diagram on the left has north at the top, south at the bottom, the same track color and an accurate 25 m scale bar. Match the blue line and pink dot in the legend to the route and current simulated position. Verify that the Binhai Stadium view no longer shows the old screenshot or black checkpoint markers. Check that a lock icon appears next to the course name and switching is disabled while connecting, running, paused or waiting for normal location to return. Verify that you can switch courses again after the session ends.
 
 Click **只看路线** and verify that the same button changes to **停止预览**. Preview must leave Windows location unchanged and never wait for or refresh the WeChat running page.
 
@@ -80,7 +80,7 @@ Use a simulated running page in an isolated environment for the checks below. Di
 - Check that auto-pause starts off and can be cancelled. Each session picks a random starting distance between 5.01 and 5.89 km. Toggling the option must retain that value. The simulator should use accessible text from WeChat’s `Page-Frame` to check distance and checkpoints for auto-pause only after reaching that estimate. Periodic refreshes can start earlier.
 - Check a background window, a second monitor and different display scales. Verify that input targets only the running page. A minimized window, multiple matching windows or unreliable page information must prevent the hold attempt.
 - Test displayed distances of 5.00, 5.01, 5.99 and 6.00 km. Require two consecutive reliable readings from the same window, each above 5.00 km and below 6.00 km with all checkpoints confirmed. Check messages for missing or inconsistent readings, a change of window and uncertain checkpoint status.
-- Verify the red warning and instructions to pause and resume manually for missing checkpoints. Confirm there is no automatic check-in. When all conditions are met, check for a single hold attempt and a prompt to check WeChat manually if **继续跑步** and **结束跑步** cannot both be confirmed. Verify that the auto-pause toggle becomes **继续模拟**. Clicking it should resume only the simulation without triggering another automatic pause. The simulator must never resume, end or submit a run in the mini program.
+- Verify the pink warning and instructions to pause and resume manually for missing checkpoints. Confirm there is no automatic check-in. When all conditions are met, check for a single hold attempt and a prompt to check WeChat manually if **继续跑步** and **结束跑步** cannot both be confirmed. Verify that the auto-pause toggle becomes **继续模拟**. Clicking it should resume only the simulation without triggering another automatic pause. The simulator must never resume, end or submit a run in the mini program.
 
 ### Release steps
 

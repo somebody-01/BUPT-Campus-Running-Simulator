@@ -37,6 +37,14 @@
         "Uninstall.exe": "1d0fb7d2965e29c9a54088f23d0374d83acef985554e7642467e809af77c2855",
         "北邮校园跑模拟器.exe": "3939bb4404f8a4aa7609993af59c6f3fae19f1bb977d2d3bb6630d86f81b64fd"
       }
+    },
+    "v1.0.5": {
+      "setup_sha256": "55fcdd307a711a0cb42d1ec9f1c934550457ba9fd96657d3bc4eab2b3bd567de",
+      "inventory_sha256": "49f23bad8ea5ed03ce2f08b0c929cff6fa60a3303cb52ac89eb47fd689d5aa7a",
+      "changes": {
+        "Uninstall.exe": "b1f12a71aeea4148e23c9f15cd4b2dcdcd9d62ba46077b0299092a50b744653f",
+        "北邮校园跑模拟器.exe": "b3d79945675dc8729a4e1a85009c3fa4851f90e876187ac2000e6283aebcef41"
+      }
     }
   },
   "id": "BUPTRunSimulator"

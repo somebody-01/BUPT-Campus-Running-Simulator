@@ -29,7 +29,7 @@ class UpgradeHistoryTest(unittest.TestCase):
             del incomplete[old]
             with self.assertRaises(ValueError):
                 upgrade.check_coverage(incomplete, self.target, changelog)
-        self.assertTrue({'v1.0.0', 'v1.0.1', 'v1.0.2', 'v1.0.3', 'v1.0.4'} <= self.sources.keys())
+        self.assertTrue({'v1.0.0', 'v1.0.1', 'v1.0.2', 'v1.0.3', 'v1.0.4', 'v1.0.5'} <= self.sources.keys())
         self.assertNotIn(self.target, self.sources)
 
     def test_wizard_and_helper_share_one_product_and_target(self):

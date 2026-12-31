@@ -5,90 +5,110 @@ namespace BinhaiRun;
 
 public static class Stadium
 {
-	public const double Latitude = 18.4013081;
-
-	public const double Longitude = 110.0133834;
-
-	public const double CenterX = 323.705440934875;
-
-	public const double CenterY = 327.98166116256;
-
 	public const double LapMeters = 400.0;
-
-	public const double MetersPerPixel = 0.6194262679060649;
-
-	private const double Radians = Math.PI / 180.0;
-
-	private const double ScreenUpBearing = 0.038397243543875255;
-
-	private const double SouthAxisEastOfSouth = Math.PI * 9.0 / 200.0;
-
-	private const double Radius = 38.5;
-
-	private const double HalfStraight = 42.2;
-
-	private const double HalfLap = 205.35131716320706;
-
-	private const double Scale = 0.9739406728082781;
-
 	private const double Corridor = 0.5;
+
+	// The first venue retains the original map registration, starting line,
+	// two control points and measured geometry. The other centres (WGS84)
+	// and long axes are estimates from aerial imagery, not surveyed check-ins.
+	private static readonly (string Name, RouteTemplate Route)[] Courses =
+	{
+		("海南滨海体育场", Oval(18.4013081, 110.0133834, Math.PI * 9.0 / 200.0,
+			84.4, 38.5, 41.679388585435, 84.4 + 38.5 * Math.Acos(-0.35803877199618184))),
+		("沙河运动场", Track(40.157597, 116.279963, 18.85, 84.39)),
+		("西土城运动场", Track(39.959210, 116.354000, 2.3, 84.39)),
+		("海南游泳馆旁田径场", Track(18.4028683, 110.0204644, 41.93, 80.46))
+	};
+
+	private static int selectedIndex;
+
+	public static string[] Names => Array.ConvertAll(Courses, c => c.Name);
+
+	public static int SelectedIndex
+	{
+		get => selectedIndex;
+		set
+		{
+			if (value < 0 || value >= Courses.Length)
+				throw new ArgumentOutOfRangeException(nameof(value));
+			selectedIndex = value;
+		}
+	}
+
+	// RouteTemplate owns immutable copies of all its control points.
+	public static RouteTemplate CreateTemplate() => Courses[SelectedIndex].Route;
+
+	public static double Latitude => CreateTemplate().OriginLatitude;
+	public static double Longitude => CreateTemplate().OriginLongitude;
+
+	// These pixel coordinates apply only to the embedded Binhai map.
+	public const double CenterX = 323.705440934875;
+	public const double CenterY = 327.98166116256;
+	public const double MetersPerPixel = 0.6194262679060649;
+	private const double ScreenUpBearing = 0.038397243543875255;
 
 	public static double ScreenX(double east, double north)
 	{
-		return 323.705440934875 + (east * Math.Cos(0.038397243543875255) - north * Math.Sin(0.038397243543875255)) / 0.6194262679060649;
+		return CenterX + (east * Math.Cos(ScreenUpBearing) - north * Math.Sin(ScreenUpBearing)) / MetersPerPixel;
 	}
 
 	public static double ScreenY(double east, double north)
 	{
-		return 327.98166116256 - (east * Math.Sin(0.038397243543875255) + north * Math.Cos(0.038397243543875255)) / 0.6194262679060649;
+		return CenterY - (east * Math.Sin(ScreenUpBearing) + north * Math.Cos(ScreenUpBearing)) / MetersPerPixel;
 	}
 
-	private static LocalPoint At(double arc)
+	private static RouteTemplate Track(double latitude, double longitude, double eastOfSouthDegrees, double straight)
 	{
-		bool flag = arc >= 205.35131716320706;
-		if (flag)
-		{
-			arc -= 205.35131716320706;
-		}
-		double num = -38.5;
-		double num2 = arc - 42.2;
-		if (arc > 84.4)
-		{
-			double num3 = (arc - 84.4) / 38.5;
-			num = -38.5 * Math.Cos(num3);
-			num2 = 42.2 + 38.5 * Math.Sin(num3);
-		}
-		if (flag)
-		{
-			num = 0.0 - num;
-			num2 = 0.0 - num2;
-		}
-		double num4 = Math.Sin(Math.PI * 9.0 / 200.0);
-		double num5 = Math.Cos(Math.PI * 9.0 / 200.0);
-		return new LocalPoint(0.9739406728082781 * (num * num5 + num2 * num4), 0.9739406728082781 * (num * num4 - num2 * num5));
+		double radius = (LapMeters / 2 - straight) / Math.PI;
+		return Oval(latitude, longitude, eastOfSouthDegrees * Math.PI / 180.0, straight, radius, straight / 2);
 	}
 
-	public static RouteTemplate CreateTemplate()
+	private static RouteTemplate Oval(double latitude, double longitude, double eastOfSouth,
+		double straight, double radius, double start, double? checkpoint = null)
 	{
-		double num = 84.4 + 38.5 * Math.Acos(-0.35803877199618184);
-		double[] array = new double[7] { 41.679388585435, 84.4, 0.0, 205.35131716320706, 289.7513171632071, 410.7026343264141, 452.3820229118491 };
-		array[2] = num;
-		double[] array2 = array;
-		List<LocalPoint> list = new List<LocalPoint>();
-		List<double> list2 = new List<double>();
-		for (int i = 0; i < array2.Length - 1; i++)
+		double halfLap = straight + radius * Math.PI;
+		double fullLap = 2 * halfLap;
+		double scale = LapMeters / fullLap;
+		double sine = Math.Sin(eastOfSouth);
+		double cosine = Math.Cos(eastOfSouth);
+
+		LocalPoint At(double arc)
 		{
-			double num2 = array2[i + 1] - array2[i];
-			int num3 = (int)Math.Ceiling(num2 / 6.0);
-			for (int j = 0; j < num3; j++)
+			bool opposite = arc >= halfLap;
+			if (opposite) arc -= halfLap;
+			double x = -radius, y = arc - straight / 2;
+			if (arc > straight)
 			{
-				double num4 = (array2[i] + num2 * (double)j / (double)num3) % 410.7026343264141;
-				list.Add(At(num4));
-				double num5 = Math.Abs(num4 - 41.679388585435);
-				num5 = Math.Min(Math.Min(num5, 410.7026343264141 - num5), Math.Abs(num4 - num));
-				list2.Add(0.5 * Math.Min(1.0, num5 / 10.0));
+				double angle = (arc - straight) / radius;
+				x = -radius * Math.Cos(angle);
+				y = straight / 2 + radius * Math.Sin(angle);
+			}
+			if (opposite) { x = -x; y = -y; }
+			// Local x points across the track, y runs towards the southern bend.
+			return new LocalPoint(scale * (x * cosine + y * sine), scale * (x * sine - y * cosine));
+		}
+
+		// Preserve the straight-to-curve transitions as exact spline controls.
+		var breaks = new List<double> { start, straight };
+		if (checkpoint.HasValue) breaks.Add(checkpoint.Value);
+		breaks.AddRange(new[] { halfLap, halfLap + straight, fullLap, fullLap + start });
+		var points = new List<LocalPoint>();
+		var widths = new List<double>();
+		for (int i = 0; i < breaks.Count - 1; i++)
+		{
+			double length = breaks[i + 1] - breaks[i];
+			int samples = (int)Math.Ceiling(length / 6.0);
+			for (int j = 0; j < samples; j++)
+			{
+				double arc = (breaks[i] + length * j / samples) % fullLap;
+				points.Add(At(arc));
+				double distance = Math.Abs(arc - start);
+				distance = Math.Min(distance, fullLap - distance);
+				if (checkpoint.HasValue)
+					distance = Math.Min(distance, Math.Abs(arc - checkpoint.Value));
+				widths.Add(Corridor * Math.Min(1.0, distance / 10.0));
 			}
 		}
-		return new RouteTemplate(18.4013081, 110.0133834, list, 0.5, list2, 400.0);
+		return new RouteTemplate(latitude, longitude, points, Corridor, widths, LapMeters);
 	}
 }

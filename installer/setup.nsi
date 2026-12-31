@@ -16,12 +16,12 @@ ShowUninstDetails show
 !include "FileFunc.nsh"
 !include "Sections.nsh"
 !define PRODUCT "北邮校园跑模拟器"
-!define VER "v1.0.3"
-!define FROM_VER "v1.0.2"
+!define VER "v1.0.4"
+!include "${GENERATED}\supported.nsh"
 !define MARK_SECTION "LocalApps"
 !define MARK_ID "LocalApps.BUPTRunSimulator.1"
 !define UPGRADE_NOTE "请先停止模拟并退出程序。升级将保留个人设置、桌面和开始菜单快捷方式。"
-!define RELEASE "2026-12-22"
+!define RELEASE "2026-12-31"
 !define KEY "Software\LocalApps\BUPTRunSimulator"
 !define ARP "Software\Microsoft\Windows\CurrentVersion\Uninstall\LocalApps.BUPTRunSimulator"
 !define LAUNCHER "北邮校园跑模拟器.exe"
@@ -37,11 +37,11 @@ ShowUninstDetails show
 Name "${PRODUCT} ${VER}"
 OutFile "${OUTPUT_INSTALLER_FILE}"
 BrandingText "Windows x64   /   ${VER}   /   ${RELEASE}"
-VIProductVersion "1.0.3.0"
+VIProductVersion "1.0.4.0"
 VIAddVersionKey "ProductName" "${PRODUCT}"
 VIAddVersionKey "FileDescription" "${PRODUCT} 安装程序 · ${VER}"
 VIAddVersionKey "ProductVersion" "${VER}"
-VIAddVersionKey "FileVersion" "1.0.3.0"
+VIAddVersionKey "FileVersion" "1.0.4.0"
 VIAddVersionKey "LegalCopyright" "北邮校园跑模拟器 · 本地打包"
 Var StartMenuFolder
 Var DeskChosen
@@ -59,7 +59,7 @@ Var MenuCreated
 !define MUI_ABORTWARNING
 !define MUI_UNABORTWARNING
 !define MUI_ICON "${APPICON}"
-!define MUI_WELCOMEPAGE_TITLE "安装 北邮校园跑模拟器 v1.0.3"
+!define MUI_WELCOMEPAGE_TITLE "安装 北邮校园跑模拟器 v1.0.4"
 !define MUI_WELCOMEPAGE_TEXT "安装仅复制应用文件并创建所选快捷方式，不会开启开发人员模式、设备门户或更改定位。$\r$\n$\r$\n请选择安装范围、快捷方式和安装位置。仅当具备相应权限时，向导才会显示所有用户选项。$\r$\n$\r$\n请使用独立空目录。安装完成后不会自动启动应用。"
 !define MUI_PAGE_CUSTOMFUNCTION_PRE FreshInstallPage
 !insertmacro MUI_PAGE_WELCOME
@@ -80,7 +80,7 @@ Page custom ShowUpgrade ConfirmUpgrade
 !insertmacro MUI_PAGE_STARTMENU Application $StartMenuFolder
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW UpgradeProgress
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_TITLE "v1.0.3 安装完成"
+!define MUI_FINISHPAGE_TITLE "v1.0.4 安装完成"
 !define MUI_FINISHPAGE_TEXT "北邮校园跑模拟器 已安装。可以使用所选快捷方式，或在安装目录中打开 北邮校园跑模拟器.exe。$\r$\n$\r$\n安装不会更改系统定位。有关个人数据和卸载须知，请参阅包内使用说明。"
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW UpgradeComplete
 !insertmacro MUI_PAGE_FINISH
@@ -306,8 +306,15 @@ FunctionEnd
     ReadRegStr $R7 SHCTX "${KEY}" "Link.${ID}"
     GetFileTime "${LINK}" $R8 $R9
     ${IfNot} ${Errors}
-    ${AndIf} "$R8/$R9" == "$R7"
-        Delete "${LINK}"
+        ; NSIS releases differ in how the high bit of the low FILETIME
+        ; word is displayed. Match the exact same 64 bits in either format.
+        IntFmt $R5 "%d" $R9
+        IntFmt $R6 "%u" $R9
+        ${If} "$R8/$R9" == "$R7"
+        ${OrIf} "$R8/$R5" == "$R7"
+        ${OrIf} "$R8/$R6" == "$R7"
+            Delete "${LINK}"
+        ${EndIf}
     ${EndIf}
     ClearErrors
 !macroend

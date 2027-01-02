@@ -59,7 +59,6 @@ internal static class HomeSamplerTests
 	private static int Main()
 	{
 		ManualBinding();
-		Check(new HomeTarget().MatchesWindow(new IntPtr(1)), "no window bound yet");
 		Check(!new HomeTarget().Refresh(() => false).Clicked, "expired work");
 		var pump = new Pump();
 		SynchronizationContext.SetSynchronizationContext(pump);
@@ -95,11 +94,12 @@ internal static class HomeSamplerTests
 			pump.Next();
 		}
 
-		Check(sampler.Start(out _) && sampler.Running && !sampler.Start(out _), "single start");
-		Check(calls == 0 && sessions == 1 && !sampler.Status.Contains("绑定"), "wait for first fix");
+		Check(sampler.Start(out string waiting) && sampler.Running && !sampler.Start(out _), "single start");
+		Check(calls == 0 && sessions == 1 && sampler.Status == waiting && waiting.Contains("等待微信") &&
+			waiting.Contains("跑步") && waiting.Contains("自动刷新"), "wait for first fix");
 		Begin(1);
 		Finish();
-		Check(sampler.Running && clicks == 0 && sampler.Status == "waiting", "paused page waits");
+		Check(sampler.Running && clicks == 0 && sampler.Status == "waiting", "wait for running page");
 		sampler.PositionReady(1);
 		sampler.PositionReady(2);
 		Check(calls == 1, "duplicate or early position");
@@ -107,15 +107,14 @@ internal static class HomeSamplerTests
 		Thread.Sleep(3000);
 		Begin(4);
 		Finish();
-		Check(clicks == 1 && sampler.ClickCount == 1, "resume without another start");
-		Check(sampler.MatchesWindow(new IntPtr(7)), "injected probe has no live window");
+		Check(clicks == 1 && sampler.ClickCount == 1, "refresh when the running page becomes available");
 		sampler.PositionReady(5);
 		sampler.PositionReady(6);
 		Check(calls == 2, "respect refresh interval");
 
 		sampler.Stop();
 		sampler.PositionReady(7);
-		Check(!sampler.Running && calls == 2, "stop cancels scheduling");
+		Check(!sampler.Running && calls == 2 && sampler.ClickCount == 1, "stop cancels scheduling and keeps total");
 		Check(sampler.Start(out string initial) && sampler.ClickCount == 0, "new run");
 		Begin(1);
 		sampler.PositionReady(2);
@@ -134,10 +133,10 @@ internal static class HomeSamplerTests
 		Finish();
 		Check(sessions == 4 && clicks == 2 && sampler.ClickCount == 1, "independent new binding");
 		sampler.Stop();
-		Check(sampler.Start(out _, resume: true) && sampler.ClickCount == 1, "resume preserves run total");
+		Check(sampler.Start(out string fresh) && fresh == waiting && sampler.ClickCount == 0, "reset for next run");
 		Begin(1);
 		Finish();
-		Check(sampler.ClickCount == 2, "refresh count includes both parts of the run");
+		Check(sessions == 5 && clicks == 3 && sampler.ClickCount == 1, "count only the new run");
 		Console.WriteLine("PASS automatic refresh, waiting, cancellation and stale results");
 		return 0;
 	}

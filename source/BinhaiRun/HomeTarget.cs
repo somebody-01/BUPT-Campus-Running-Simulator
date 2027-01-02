@@ -29,10 +29,6 @@ internal sealed class HomeTarget
 	private bool prompted;
 	private Point? parked;
 
-	// Publish the immutable pair only after both fields have been set by the worker.
-	internal bool MatchesWindow(IntPtr handle) => !bound || (handle == window &&
-		Native.GetWindowThreadProcessId(handle, out uint owner) != 0 && owner == pid);
-
 	internal (bool Clicked, string Message, int RetrySeconds) Refresh(Func<bool> current)
 	{
 		if (!current()) return Wait(WaitPage);

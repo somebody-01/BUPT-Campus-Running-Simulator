@@ -2,6 +2,13 @@
 
 [English](#english) · [发布流程](RELEASING.md) · [Release process](RELEASING.md#english)
 
+## [v1.0.8](https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases/tag/v1.0.8) · 2027-01-02
+
+- 四个跑区的示意图新增周边建筑、道路和运动设施轮廓。图形仅供参考，跑步路线和定位参数保持不变。
+- 使用说明只保留“怎么用”和“首次配置”两页，按实际操作顺序介绍预览、模拟、微信刷新和恢复定位。暂停、继续和结束跑步均由用户在微信里手动操作。用紫色标出关键操作，说明微信刷新可能打断打字、输入法选字或鼠标拖动。补充反作弊规则与兼容更新说明。
+- 修复高缩放下帮助标签文字重叠的问题。移除帮助窗口的“一键配置”和“复制本页”按钮，主窗口仍可配置，正文可选中后按 Ctrl+C 复制。
+- 通过 Windows 安装向导安装的 v1.0.0 至 v1.0.7 均可直接升级到 v1.0.8。升级前请停止模拟，确认定位恢复并退出程序。
+
 ## [v1.0.7](https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases/tag/v1.0.7) · 2026-12-31
 
 - 修复调高 Windows 显示缩放比例后，主窗口六项指标的文字可能被截断的问题。每排按内容的实际高度分配空间，保留原字号和两排三列的布局。
@@ -66,6 +73,13 @@
 ## English
 
 **BUPT Campus Running Simulator · Changelog**
+
+### [v1.0.8](https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases/tag/v1.0.8) · 2027-01-02
+
+- All four course diagrams now show the surrounding buildings, roads and sports facilities for orientation. The routes and location settings are unchanged.
+- Help now has two tabs, How to use and First-time setup. They cover route previews, simulation, WeChat refreshes and restoring location. Use WeChat to pause, resume or end a run manually. Purple highlights call out key steps and explain how WeChat refreshes can interrupt typing, text composition or dragging. Help also covers anti-cheating checks and compatibility updates.
+- Fixed overlapping Help tabs at high display scales. Removed the setup and copy-page buttons from Help. Open setup from the main window or select text in Help and press Ctrl+C to copy it.
+- The Windows setup wizard can upgrade v1.0.0 through v1.0.7 directly to v1.0.8. Stop the simulation, confirm that normal location has returned and quit the app before upgrading.
 
 ### [v1.0.7](https://github.com/somebody-01/BUPT-Campus-Running-Simulator/releases/tag/v1.0.7) · 2026-12-31
 

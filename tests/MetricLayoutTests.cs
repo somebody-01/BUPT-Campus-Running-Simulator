@@ -81,6 +81,11 @@ internal static class MetricLayoutTests
 			" desktop=" + Screen.FromControl(form).Bounds);
 		for (Control child = viewport; child != form; child = child.Parent)
 			CheckInside(child, child.Parent.ClientRectangle, child.GetType().Name);
+		Label summary = LabelOf(form, "courseSummary");
+		Require(summary.Parent == viewport && summary.Text.Contains("每圈 400 米"), "Missing lap distance");
+		CheckLabel(summary, viewport.DisplayRectangle, 10f, fontScale);
+		Require(summary.Bottom <= grid.Top && grid.Bottom <= LabelOf(form, "coords").Top,
+			"Adjacent content overlaps metrics");
 		CheckInside(grid, viewport.DisplayRectangle, "metric grid");
 		Require(grid.RowCount == 2 && grid.ColumnCount == 3 && grid.Controls.Count == 6, "Expected a 2x3 grid");
 		int[] heights = grid.GetRowHeights();
@@ -201,15 +206,11 @@ internal static class MetricLayoutTests
 		Require(form.ClientSize.Height < initial.Height, "Window did not shrink");
 		CheckGrid(form, grid, scale, fontScale);
 
-		scenario = test + " notices";
-		Label notice = LabelOf(form, "distanceStatus");
+		scenario = test + " previous run";
 		Label previous = LabelOf(form, "previousRun");
-		notice.Text = "缺少打卡点。\r\n请手动核对。";
 		previous.Text = "上轮估算 5.23 公里 · 28:37 · 手动停止";
-		notice.Visible = previous.Visible = true;
+		previous.Visible = true;
 		CheckGrid(form, grid, scale, fontScale);
-		Require(notice.Bottom <= grid.Top && grid.Bottom <= LabelOf(form, "coords").Top,
-			"Adjacent content overlaps metrics");
 		scenario = test + " bottom";
 		viewport.AutoScrollPosition = new Point(0, viewport.DisplayRectangle.Height);
 		Require(viewport.AutoScrollPosition.Y < 0, "No vertical scrolling");
@@ -221,8 +222,8 @@ internal static class MetricLayoutTests
 		CheckGrid(form, grid, scale, fontScale);
 
 		scenario = test + " enlarged";
-		notice.Visible = previous.Visible = false;
-		notice.Text = previous.Text = "";
+		previous.Visible = false;
+		previous.Text = "";
 		viewport.AutoScrollPosition = Point.Empty;
 		ResizeClient(form, initial);
 		CheckGrid(form, grid, scale, fontScale);

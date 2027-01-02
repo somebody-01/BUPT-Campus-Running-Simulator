@@ -15,7 +15,6 @@ internal sealed class HomeSampler : IDisposable
 	// Its binding, outstanding fix and scheduling state belong to it alone.
 	private sealed class Session
 	{
-		internal readonly HomeTarget Target;
 		internal readonly Probe Refresh;
 		internal readonly Stopwatch SinceAttempt = new Stopwatch();
 		internal long Latest = -1;
@@ -26,12 +25,7 @@ internal sealed class HomeSampler : IDisposable
 
 		internal Session(Func<Probe> createProbe)
 		{
-			if (createProbe != null) Refresh = createProbe();
-			else
-			{
-				Target = new HomeTarget();
-				Refresh = Target.Refresh;
-			}
+			Refresh = createProbe != null ? createProbe() : new HomeTarget().Refresh;
 		}
 	}
 
@@ -44,12 +38,11 @@ internal sealed class HomeSampler : IDisposable
 	internal HomeSampler(Func<Probe> createProbe) => this.createProbe = createProbe;
 
 	internal bool Running => session != null;
-	internal bool MatchesWindow(IntPtr window) => session?.Target?.MatchesWindow(window) ?? true;
 	internal long ClickCount { get; private set; }
 	internal string Status { get; private set; }
 	internal event Action Changed;
 
-	internal bool Start(out string message, bool resume = false)
+	internal bool Start(out string message)
 	{
 		if (Running)
 		{
@@ -57,14 +50,14 @@ internal sealed class HomeSampler : IDisposable
 			return false;
 		}
 		session = new Session(createProbe);
-		if (!resume) ClickCount = 0;
+		ClickCount = 0;
 		message = "等待微信开始跑步，随后自动刷新";
 		SetStatus(message);
 		return true;
 	}
 
 	// Only a newly confirmed location can schedule a check. No timer or
-	// pending click survives a pause, a stop or a loss of location output.
+	// pending click survives a stop or a loss of location output.
 	internal async void PositionReady(long position)
 	{
 		var active = session;

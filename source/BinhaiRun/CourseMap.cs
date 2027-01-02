@@ -24,7 +24,7 @@ internal sealed class CourseMap : Control
 		ForeColor = AppTheme.Text;
 		Dock = DockStyle.Fill;
 		AccessibleName = "跑道示意图";
-		AccessibleDescription = "上北下南，蓝线表示跑道，粉色圆点表示当前位置。打卡点以微信小程序为准。";
+		AccessibleDescription = "上北下南，蓝线表示跑道，粉色圆点表示当前位置。周边建筑和道路为示意，打卡点以微信小程序为准。";
 	}
 
 	private readonly struct View
@@ -32,17 +32,12 @@ internal sealed class CourseMap : Control
 		internal readonly PointF Center;
 		internal readonly float Scale;
 
-		internal View(RectangleF bounds, IReadOnlyList<LocalPoint> course)
+		internal View(RectangleF bounds)
 		{
-			double east = 0, north = 0;
-			foreach (var point in course)
-			{
-				east = Math.Max(east, Math.Abs(point.East));
-				north = Math.Max(north, Math.Abs(point.North));
-			}
 			Center = new PointF(bounds.Left + bounds.Width / 2, bounds.Top + bounds.Height / 2);
-			// Reserve room outside the measured route for the lane band and marker.
-			Scale = (float)Math.Min(bounds.Width / (2 * east + 38), bounds.Height / (2 * north + 38));
+			// All four tracks share a 400 m lap. Frame the immediate surroundings
+			// with the same undistorted scale as the route and the 25 m key.
+			Scale = Math.Min(bounds.Width / 234f, bounds.Height / 274f);
 		}
 
 		internal PointF Project(double east, double north) =>
@@ -59,16 +54,45 @@ internal sealed class CourseMap : Control
 		float unit = Math.Min(g.DpiX / 96f, Math.Min(width / 268f, height / 285f));
 		float header = 51 * unit, footer = 54 * unit;
 		var course = Stadium.CreateTemplate().Centerline;
-		var view = new View(new RectangleF(0, header, width, height - header - footer), course);
+		var area = new RectangleF(8 * unit, header, width - 16 * unit, height - header - footer);
+		var view = new View(area);
 		g.SmoothingMode = SmoothingMode.AntiAlias;
 		g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
 		AppTheme.PaintSurface(g, new RectangleF(1, 1, width - 2, height - 2), 18 * unit, BackColor);
-		DrawTrack(g, view, course);
+		float rotation = (float)(-Math.Atan2(course[1].East - course[0].East,
+			course[0].North - course[1].North) * 180 / Math.PI);
+		DrawSurroundings(g, view, area, unit, rotation);
+		DrawTrack(g, view, course, rotation);
 		DrawRunner(g, view, unit);
 		DrawKey(g, view, unit, header, height - footer);
 	}
 
-	private static void DrawTrack(Graphics g, View view, IReadOnlyList<LocalPoint> course)
+	private static void DrawSurroundings(Graphics g, View view, RectangleF area, float unit, float rotation)
+	{
+		var state = g.Save();
+		try
+		{
+			using var clip = AppTheme.Rounded(area, 12 * unit);
+			g.SetClip(clip, CombineMode.Intersect);
+			using var ground = new SolidBrush(Color.FromArgb(37, 39, 44));
+			g.FillRectangle(ground, area);
+			g.TranslateTransform(view.Center.X, view.Center.Y);
+			g.ScaleTransform(view.Scale, view.Scale);
+			VenueBackdrop.Draw(g, Stadium.SelectedIndex, rotation);
+		}
+		finally { g.Restore(state); }
+
+		using var font = new Font("Segoe UI", 10 * unit, GraphicsUnit.Pixel);
+		using var ink = new SolidBrush(Color.FromArgb(225, 225, 233));
+		const string credit = "© OpenStreetMap contributors";
+		SizeF size = g.MeasureString(credit, font);
+		var box = new RectangleF(area.Right - size.Width - 12 * unit, area.Bottom - size.Height - 6 * unit,
+			size.Width + 6 * unit, size.Height + 2 * unit);
+		AppTheme.PaintSurface(g, box, 3 * unit, Color.FromArgb(215, AppTheme.Canvas));
+		g.DrawString(credit, font, ink, box.X + 3 * unit, box.Y + unit);
+	}
+
+	private static void DrawTrack(Graphics g, View view, IReadOnlyList<LocalPoint> course, float rotation)
 	{
 		float s = view.Scale;
 		var polygon = new PointF[course.Count];
@@ -98,9 +122,7 @@ internal sealed class CourseMap : Control
 		try
 		{
 			g.TranslateTransform(view.Center.X, view.Center.Y);
-			double east = course[1].East - course[0].East;
-			double south = course[0].North - course[1].North;
-			g.RotateTransform((float)(-Math.Atan2(east, south) * 180 / Math.PI));
+			g.RotateTransform(rotation);
 			g.ScaleTransform(s, s);
 			using var stripe = new SolidBrush(Color.FromArgb(90, AppTheme.Edge));
 			for (int i = 0; i < 10; i += 2)
